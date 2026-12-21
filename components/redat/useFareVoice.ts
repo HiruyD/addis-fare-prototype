@@ -1,23 +1,26 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useSyncExternalStore } from "react";
+import { DICTS, type Lang } from "@/lib/i18n";
 import type { FareLanded } from "@/lib/shift-store";
 
 export type VoiceLang = "am-ET" | "en-US";
 
+/** Voice language that matches a UI language (the default for alerts). */
+export const VOICE_FOR: Record<Lang, VoiceLang> = { en: "en-US", am: "am-ET" };
+
 /** Fresh window: only announce fares that landed in the last few seconds. */
 const FRESH_MS = 5000;
 
-const METHOD_WORDS: Record<VoiceLang, Record<FareLanded["paymentMethod"], string>> = {
-  "en-US": { telebirr: "Telebirr", cbe_birr: "C B E Birr", bank_qr: "bank QR", cash: "cash" },
-  "am-ET": { telebirr: "በቴሌብር", cbe_birr: "በሲቢኢ ብር", bank_qr: "በባንክ ኪው አር", cash: "በጥሬ ገንዘብ" },
-};
-
-export function fareAnnouncement(f: FareLanded, lang: VoiceLang): string {
-  const method = METHOD_WORDS[lang][f.paymentMethod];
-  return lang === "am-ET"
-    ? `${f.amountETB} ብር ${method} ተከፍሏል። ወንበር ${f.seatId}። ወደ ${f.destinationStop}።`
-    : `${f.amountETB} birr received by ${method}. Seat ${f.seatId}, to ${f.destinationStop}.`;
+/** Spoken text, built from the central dictionary for the voice's language. */
+export function fareAnnouncement(f: FareLanded, voice: VoiceLang): string {
+  const d = DICTS[voice === "am-ET" ? "am" : "en"];
+  return d.voice.announce(
+    f.amountETB,
+    d.voice.method[f.paymentMethod],
+    f.seatId,
+    d.common.stop(f.destinationStop),
+  );
 }
 
 // --- Speech support as an external store (avoids hydration mismatches) ---

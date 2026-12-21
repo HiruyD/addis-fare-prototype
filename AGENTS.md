@@ -18,7 +18,7 @@ Upgrade reminders emitted by this project's installed Next.js CLI during `next d
 
 ## Addis Fare collaboration rules
 
-- Work strictly on feature branches after the initial scaffold lands on `main`. Use `feat/ledger-sim` for backend, App Router API handlers, mock payment behavior, and ledger simulation. Use `feat/ui-prototype` for Passenger and Weyala UI. Do not commit feature work directly to `main`.
+- Work strictly on feature branches after the initial scaffold lands on `main`. Use `feat/ledger-sim` for backend, App Router API handlers, mock payment behavior, and ledger simulation. Use `feat/ui-prototype` for Passenger and Redat UI. Do not commit feature work directly to `main`.
 - Treat `SPEC.md`, `lib/contracts.ts`, and `data/mock-routes.json` as shared contract material. Import the shared types, honor the exact JSON names and enum values, and agree on any contract change in a shared PR before either feature branch depends on it.
 - Keep all Telebirr, CBE/mobile banking, bank QR, and digital change flows mock only. Avoid real payment keys, tokens, customer data, and production provider calls; do not commit secrets or `.env` files.
 - Run `npm run build` and ensure it passes before opening a pull request. Use `npm run lint` to catch code quality issues.

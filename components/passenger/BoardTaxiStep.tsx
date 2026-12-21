@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { MockQR } from "@/components/ui";
 import { isValidTaxiCode, normalizeTaxiCode } from "@/lib/format";
+import { useT } from "@/lib/useI18n";
 import { Panel } from "./SlideShell";
 
 const RECENT_CODES = ["AA-4182", "ADD-1042"];
@@ -19,6 +20,7 @@ export function BoardTaxiStep({
   boardedCode: string | null;
   onScanned: (code: string) => void;
 }) {
+  const t = useT();
   const [scanning, setScanning] = useState(false);
   const code = normalizeTaxiCode(draft);
   const invalid = draft.trim() !== "" && !isValidTaxiCode(code);
@@ -33,14 +35,14 @@ export function BoardTaxiStep({
 
   return (
     <Panel>
-      <h2 className="mb-3 text-base font-semibold text-slate-950">Scan QR or Enter Taxi Code</h2>
+      <h2 className="mb-3 text-base font-semibold text-slate-950">{t.board.title}</h2>
 
       {/* Simulated camera viewfinder */}
       <button
         type="button"
         onClick={simulateScan}
         disabled={scanning}
-        aria-label="Simulate scanning the taxi QR code"
+        aria-label={t.board.scanAria}
         className="relative block aspect-[4/4.6] w-full overflow-hidden rounded-xl bg-gradient-to-b from-slate-700 via-slate-800 to-blue-950"
       >
         {/* Minibus window silhouette */}
@@ -50,7 +52,7 @@ export function BoardTaxiStep({
 
         {/* QR plate */}
         <span className="absolute left-1/2 top-1/2 grid -translate-x-1/2 -translate-y-1/2 place-items-center gap-1 rounded-md bg-white p-2 shadow-lg">
-          <MockQR seed="AA-4182" size={96} />
+          <MockQR seed="AA-4182" size={96} label={t.board.qrAria} />
           <span className="font-mono text-[11px] font-bold tracking-wider text-slate-900">
             AA-4182
           </span>
@@ -67,17 +69,17 @@ export function BoardTaxiStep({
           )}
         </span>
 
-        <span className="absolute inset-x-0 bottom-3 text-center text-xs font-medium text-white/90">
+        <span className="absolute inset-x-0 bottom-3 px-3 text-center text-xs font-medium text-white/90">
           {scanning
-            ? "Scanning…"
+            ? t.board.scanning
             : boardedCode
-              ? `Boarded ${boardedCode} ✓`
-              : "Tap to simulate a scan"}
+              ? t.board.boarded(boardedCode)
+              : t.board.tapToScan}
         </span>
       </button>
 
       <label htmlFor="taxi-code" className="mt-4 block text-xs font-medium text-slate-600">
-        Or enter taxi code
+        {t.board.orEnter}
       </label>
       <input
         id="taxi-code"
@@ -90,11 +92,9 @@ export function BoardTaxiStep({
           invalid ? "border-rose-300" : "border-slate-300"
         }`}
       />
-      {invalid && (
-        <p className="mt-1 text-xs text-rose-600">Use the code on the taxi, e.g. AA-4182.</p>
-      )}
+      {invalid && <p className="mt-1 text-xs text-rose-600">{t.board.invalid}</p>}
       <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-slate-500">
-        Recent:
+        {t.board.recent}
         {RECENT_CODES.map((c) => (
           <button
             key={c}

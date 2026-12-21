@@ -1,5 +1,5 @@
 /** Shared JSON wire types. Keep these fields aligned with SPEC.md. */
-export type SeatId = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14;
+export type SeatId = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15;
 
 export type PaymentMethod = "telebirr" | "cbe_birr" | "bank_qr" | "cash";
 export type FareStatus = "pending" | "paid" | "failed";

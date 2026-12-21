@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { MockNotice } from "@/components/MockNotice";
 import type { PayoutMethod, SeatId } from "@/lib/contracts";
-import { formatETB, isValidMockPhone, parseWholeBirr } from "@/lib/format";
+import { isValidMockPhone, parseWholeBirr } from "@/lib/format";
 import { getRoute } from "@/lib/routes";
 import {
   createChangeRecord,
@@ -12,6 +12,7 @@ import {
   settleFare,
   useShift,
 } from "@/lib/shift-store";
+import { useT } from "@/lib/useI18n";
 
 /**
  * Cash-to-digital change drawer: accept cash fares, record walk-in cash
@@ -27,6 +28,7 @@ export function ChangeDrawer({
   initialSeat: SeatId | null;
 }) {
   const shift = useShift();
+  const t = useT();
   const pendingCash = shift.fares.filter(
     (f) => f.paymentMethod === "cash" && f.status === "pending",
   );
@@ -42,24 +44,24 @@ export function ChangeDrawer({
         }`}
       />
       <aside
-        aria-label="Cash and change drawer"
+        aria-label={t.drawer.title}
         aria-hidden={!open}
         inert={!open}
         className={`fixed inset-y-0 right-0 z-50 flex w-full max-w-md flex-col bg-white shadow-2xl transition-transform ${
           open ? "translate-x-0" : "translate-x-full"
         }`}
       >
-        <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
-          <div>
-            <h2 className="font-semibold text-slate-950">Cash &amp; change</h2>
-            <p className="text-xs text-slate-500">ዝርዝር · cash in, digital change out</p>
+        <div className="flex items-center justify-between gap-3 border-b border-slate-200 px-5 py-4">
+          <div className="min-w-0">
+            <h2 className="font-semibold text-slate-950">{t.drawer.title}</h2>
+            <p className="text-xs text-slate-500">{t.drawer.subtitle}</p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg px-2 py-1 text-sm text-slate-500 hover:bg-slate-100"
+            className="shrink-0 rounded-lg px-2 py-1 text-sm text-slate-500 hover:bg-slate-100"
           >
-            Close
+            {t.common.close}
           </button>
         </div>
 
@@ -67,7 +69,7 @@ export function ChangeDrawer({
           {pendingCash.length > 0 && (
             <section>
               <h3 className="mb-2 text-xs font-semibold uppercase tracking-widest text-slate-500">
-                Cash to accept
+                {t.drawer.toAccept}
               </h3>
               <ul className="space-y-2">
                 {pendingCash.map((f) => {
@@ -75,15 +77,15 @@ export function ChangeDrawer({
                   return (
                     <li
                       key={f.id}
-                      className="flex items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2"
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2"
                     >
-                      <div className="text-sm">
+                      <div className="min-w-0 text-sm">
                         <p className="font-semibold text-slate-950">
-                          Seat {f.seatId} · {formatETB(f.amountETB)}
+                          {t.common.seat(f.seatId)} · {t.common.money(f.amountETB)}
                         </p>
                         <p className="text-xs text-slate-600">
-                          {c ? `Hands you ${formatETB(c.cashReceivedETB)}` : "Exact cash"} · to{" "}
-                          {f.destinationStop}
+                          {c ? t.drawer.handsYou(t.common.money(c.cashReceivedETB)) : t.drawer.exactCash} ·{" "}
+                          {t.drawer.toStop(t.common.stop(f.destinationStop))}
                         </p>
                       </div>
                       <div className="flex gap-1.5">
@@ -92,14 +94,14 @@ export function ChangeDrawer({
                           onClick={() => settleFare(f.id, "failed")}
                           className="rounded-lg px-2 py-1.5 text-xs text-slate-600 hover:bg-white"
                         >
-                          Decline
+                          {t.drawer.decline}
                         </button>
                         <button
                           type="button"
                           onClick={() => settleFare(f.id, "paid")}
                           className="rounded-lg bg-slate-950 px-3 py-1.5 text-xs font-semibold text-white"
                         >
-                          Accept cash
+                          {t.drawer.accept}
                         </button>
                       </div>
                     </li>
@@ -113,46 +115,47 @@ export function ChangeDrawer({
 
           <section>
             <h3 className="mb-2 text-xs font-semibold uppercase tracking-widest text-slate-500">
-              Change payouts
+              {t.drawer.payoutsTitle}
             </h3>
             {changes.length === 0 ? (
-              <p className="text-sm text-slate-500">No change owed yet.</p>
+              <p className="text-sm text-slate-500">{t.drawer.noChange}</p>
             ) : (
               <ul className="space-y-2">
                 {changes.map((c) => {
                   const fare = shift.fares.find((f) => f.id === c.fareIntentId);
                   const canSend = c.status === "pending" && fare?.status === "paid";
                   return (
-                    <li
-                      key={c.id}
-                      className="rounded-xl border border-slate-200 px-3 py-2 text-sm"
-                    >
-                      <div className="flex items-center justify-between gap-3">
-                        <div>
+                    <li key={c.id} className="rounded-xl border border-slate-200 px-3 py-2 text-sm">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="min-w-0">
                           <p className="font-semibold tabular-nums text-slate-950">
-                            {formatETB(c.changeDueETB)}
+                            {t.common.money(c.changeDueETB)}
                             <span className="ml-2 font-mono text-xs font-normal text-slate-500">
                               {c.recipientPhone}
                             </span>
                           </p>
                           <p className="text-xs text-slate-500">
-                            {formatETB(c.cashReceivedETB)} − {formatETB(c.fareAmountETB)} · seat{" "}
-                            {fare?.seatId} · {c.payoutMethod === "telebirr" ? "Telebirr" : "Wallet"}
+                            {t.drawer.breakdown(
+                              t.common.money(c.cashReceivedETB),
+                              t.common.money(c.fareAmountETB),
+                              fare?.seatId ?? 0,
+                              t.payout[c.payoutMethod],
+                            )}
                           </p>
                         </div>
                         {c.status === "sent" ? (
                           <span className="rounded-full bg-slate-100 px-2 py-1 text-[11px] font-medium text-slate-600">
-                            Marked sent (mock)
+                            {t.drawer.sent}
                           </span>
                         ) : (
                           <button
                             type="button"
                             disabled={!canSend}
                             onClick={() => markChangeSent(c.id)}
-                            title={canSend ? undefined : "Accept the cash first"}
-                            className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white disabled:bg-slate-300"
+                            title={canSend ? undefined : t.drawer.acceptFirst}
+                            className="rounded-lg bg-blue-700 px-3 py-1.5 text-xs font-semibold text-white disabled:bg-slate-300"
                           >
-                            Send (simulated)
+                            {t.drawer.send}
                           </button>
                         )}
                       </div>
@@ -173,8 +176,8 @@ export function ChangeDrawer({
 /** Record a cash fare for a passenger who boarded without the app. */
 function WalkInForm({ initialSeat }: { initialSeat: SeatId | null }) {
   const shift = useShift();
-  const route = getRoute(shift.routeId);
-  const fares = route?.fares ?? [];
+  const t = useT();
+  const fares = getRoute(shift.routeId)?.fares ?? [];
   const emptySeats = shift.seats.filter((s) => s.status === "empty").map((s) => s.seatId);
 
   const [seat, setSeat] = useState<SeatId | null>(initialSeat);
@@ -182,7 +185,7 @@ function WalkInForm({ initialSeat }: { initialSeat: SeatId | null }) {
   const [cashReceived, setCashReceived] = useState("50");
   const [phone, setPhone] = useState("+251900000000");
   const [payout, setPayout] = useState<PayoutMethod>("telebirr");
-  const [done, setDone] = useState<string | null>(null);
+  const [done, setDone] = useState<{ seat: SeatId; amountETB: number } | null>(null);
 
   const seatId = seat !== null && emptySeats.includes(seat) ? seat : (emptySeats[0] ?? null);
   const trip = fares[fareIdx] ?? fares[0];
@@ -190,10 +193,10 @@ function WalkInForm({ initialSeat }: { initialSeat: SeatId | null }) {
   const changeDue = trip && received !== null ? received - trip.amountETB : null;
 
   let blocker: string | null = null;
-  if (seatId === null) blocker = "No empty seats";
-  else if (!trip) blocker = "No trips on this route";
-  else if (changeDue === null || changeDue < 0) blocker = "Cash must cover the fare";
-  else if (changeDue > 0 && !isValidMockPhone(phone)) blocker = "Enter a mock +251 number";
+  if (seatId === null) blocker = t.drawer.noEmpty;
+  else if (!trip) blocker = t.drawer.noTrips;
+  else if (changeDue === null || changeDue < 0) blocker = t.drawer.cashMustCover;
+  else if (changeDue > 0 && !isValidMockPhone(phone)) blocker = t.drawer.enterPhone;
 
   function submit() {
     if (blocker || seatId === null || !trip || received === null) return;
@@ -213,82 +216,85 @@ function WalkInForm({ initialSeat }: { initialSeat: SeatId | null }) {
       });
     }
     settleFare(intent.id, "paid");
-    setDone(`Seat ${seatId}: ${formatETB(trip.amountETB)} cash recorded`);
+    setDone({ seat: seatId, amountETB: trip.amountETB });
     setSeat(null);
   }
 
   return (
     <section>
       <h3 className="mb-2 text-xs font-semibold uppercase tracking-widest text-slate-500">
-        Walk-in cash fare
+        {t.drawer.walkInTitle}
       </h3>
       <div className="space-y-3 rounded-xl bg-slate-50 p-3">
-        <div className="grid grid-cols-2 gap-2">
+        <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-2">
           <label className="text-xs font-medium text-slate-600">
-            Seat
+            {t.drawer.seat}
             <select
               value={seatId ?? ""}
               onChange={(e) => setSeat(Number(e.target.value) as SeatId)}
-              className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2 py-2 text-sm"
+              className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-2 py-2 text-sm"
             >
               {emptySeats.map((s) => (
                 <option key={s} value={s}>
-                  Seat {s}
+                  {t.common.seat(s)}
                 </option>
               ))}
             </select>
           </label>
-          <label className="text-xs font-medium text-slate-600">
-            Trip
+          <label className="min-w-0 text-xs font-medium text-slate-600">
+            {t.drawer.trip}
             <select
               value={fareIdx}
               onChange={(e) => setFareIdx(Number(e.target.value))}
-              className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2 py-2 text-sm"
+              className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-2 py-2 text-sm"
             >
               {fares.map((f, i) => (
                 <option key={`${f.originStop}-${f.destinationStop}`} value={i}>
-                  {f.originStop} → {f.destinationStop} ({f.amountETB})
+                  {t.common.trip(t.common.stop(f.originStop), t.common.stop(f.destinationStop))} (
+                  {t.common.money(f.amountETB)})
                 </option>
               ))}
             </select>
           </label>
         </div>
-        <div className="grid grid-cols-[auto_1fr_auto] items-end gap-2">
+        <div className="grid grid-cols-2 gap-2">
           <label className="text-xs font-medium text-slate-600">
-            Cash received
+            {t.drawer.cashReceived}
             <input
               inputMode="numeric"
               value={cashReceived}
               onChange={(e) => setCashReceived(e.target.value)}
-              className="mt-1 w-24 rounded-lg border border-slate-300 bg-white px-2 py-2 text-sm tabular-nums"
+              className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-2 py-2 text-sm tabular-nums"
             />
           </label>
           <label className="text-xs font-medium text-slate-600">
-            Change to phone / wallet
+            {t.drawer.payoutAria}
+            <select
+              value={payout}
+              onChange={(e) => setPayout(e.target.value as PayoutMethod)}
+              disabled={changeDue === 0}
+              className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-2 py-2 text-sm disabled:opacity-40"
+            >
+              <option value="telebirr">{t.payout.telebirr}</option>
+              <option value="wallet">{t.payout.wallet}</option>
+            </select>
+          </label>
+          <label className="col-span-2 text-xs font-medium text-slate-600">
+            {t.drawer.changeToPhone}
             <input
               value={phone}
               onChange={(e) => setPhone(e.target.value.trim())}
               inputMode="tel"
               disabled={changeDue === 0}
-              className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2 py-2 font-mono text-sm disabled:opacity-40"
+              className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-2 py-2 font-mono text-sm disabled:opacity-40"
             />
           </label>
-          <select
-            aria-label="Payout method"
-            value={payout}
-            onChange={(e) => setPayout(e.target.value as PayoutMethod)}
-            disabled={changeDue === 0}
-            className="rounded-lg border border-slate-300 bg-white px-2 py-2 text-sm disabled:opacity-40"
-          >
-            <option value="telebirr">Telebirr</option>
-            <option value="wallet">Wallet</option>
-          </select>
         </div>
 
         <div className="flex items-center justify-between rounded-lg bg-white px-3 py-2 text-sm">
-          <span className="text-slate-500">changeDueETB</span>
+          <span className="text-slate-500">{t.drawer.changeDue}</span>
           <span className="font-semibold tabular-nums text-slate-950">
-            {changeDue !== null && changeDue >= 0 ? formatETB(changeDue) : "—"}
+            {changeDue !== null && changeDue >= 0 ? t.common.money(changeDue) : "—"}
           </span>
         </div>
 
@@ -296,11 +302,15 @@ function WalkInForm({ initialSeat }: { initialSeat: SeatId | null }) {
           type="button"
           onClick={submit}
           disabled={blocker !== null}
-          className="w-full rounded-lg bg-slate-950 py-2.5 text-sm font-semibold text-white disabled:bg-slate-300"
+          className="w-full rounded-lg bg-slate-950 px-3 py-2.5 text-sm font-semibold text-white disabled:bg-slate-300"
         >
-          {blocker ?? "Record cash fare"}
+          {blocker ?? t.drawer.record}
         </button>
-        {done && <p className="text-xs text-emerald-700">{done}</p>}
+        {done && (
+          <p className="text-xs text-emerald-700">
+            {t.drawer.recorded(done.seat, t.common.money(done.amountETB))}
+          </p>
+        )}
       </div>
     </section>
   );

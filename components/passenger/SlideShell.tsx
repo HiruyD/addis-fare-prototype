@@ -1,13 +1,9 @@
 "use client";
 
 import { useRef, type ReactNode } from "react";
+import { useT } from "@/lib/useI18n";
 
-export const STEPS = [
-  { title: "Board Taxi", amharic: "ታክሲ ይሳፈሩ" },
-  { title: "Route & Destination", amharic: "መስመር" },
-  { title: "Seat Selection", amharic: "ወንበር" },
-  { title: "Payment & Tariff", amharic: "ክፍያ" },
-] as const;
+export const STEP_COUNT = 4;
 
 /**
  * Phone-style frame for the passenger flow: blue app bar, progress bar and a
@@ -28,9 +24,10 @@ export function SlideShell({
   footer: ReactNode;
   progressLabel?: string;
 }) {
+  const t = useT();
   const startX = useRef<number | null>(null);
-  const pct = Math.round(((Math.min(step, STEPS.length - 1) + 1) / STEPS.length) * 100);
-  const current = STEPS[Math.min(step, STEPS.length - 1)];
+  const shown = Math.min(step, STEP_COUNT - 1);
+  const pct = Math.round(((shown + 1) / STEP_COUNT) * 100);
 
   return (
     <div className="mx-auto flex h-[calc(100dvh-57px)] w-full max-w-md flex-col bg-slate-100 sm:my-4 sm:h-[calc(100dvh-89px)] sm:overflow-hidden sm:rounded-[2rem] sm:border-[6px] sm:border-slate-900 sm:shadow-2xl">
@@ -41,40 +38,39 @@ export function SlideShell({
             <button
               type="button"
               onClick={onBack}
-              aria-label="Back"
-              className="-ml-1 grid size-8 place-items-center rounded-full hover:bg-white/10"
+              aria-label={t.shell.back}
+              className="-ml-1 grid size-8 shrink-0 place-items-center rounded-full hover:bg-white/10"
             >
               <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth={2.2}>
                 <path d="m15 18-6-6 6-6" />
               </svg>
             </button>
           ) : (
-            <span className="grid size-8 place-items-center rounded-full bg-white/15 text-[10px] font-bold">
-              TFA
+            <span className="grid size-8 shrink-0 place-items-center rounded-full bg-white/15 text-[10px] font-bold">
+              {t.shell.initials}
             </span>
           )}
-          <p className="text-sm font-semibold uppercase tracking-wide">Taxi Fare Addis</p>
-          <span className="ml-auto rounded-full bg-white/15 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide">
-            Mock
+          <p className="truncate text-sm font-semibold uppercase tracking-wide">{t.shell.appBar}</p>
+          <span className="ml-auto shrink-0 rounded-full bg-white/15 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide">
+            {t.common.mock}
           </span>
         </div>
       </div>
 
       {/* Progress */}
       <div className="bg-white px-4 pb-3 pt-2.5">
-        <div className="mb-1.5 flex items-baseline justify-between text-xs">
-          <span className="font-semibold text-blue-900">
-            {String(Math.min(step, 3) + 1).padStart(2, "0")} · {current.title}
-            <span className="ml-1.5 font-normal text-slate-400">{current.amharic}</span>
+        <div className="mb-1.5 flex items-baseline justify-between gap-3 text-xs">
+          <span className="min-w-0 truncate font-semibold text-blue-900">
+            {String(shown + 1).padStart(2, "0")} · {t.shell.steps[shown]}
           </span>
-          <span className="tabular-nums text-slate-500">{progressLabel ?? `${pct}%`}</span>
+          <span className="shrink-0 tabular-nums text-slate-500">{progressLabel ?? `${pct}%`}</span>
         </div>
         <div
           role="progressbar"
           aria-valuemin={0}
           aria-valuemax={100}
           aria-valuenow={pct}
-          aria-label="Booking progress"
+          aria-label={t.shell.progress}
           className="h-1.5 overflow-hidden rounded-full bg-slate-200"
         >
           <div
@@ -106,7 +102,7 @@ export function SlideShell({
             <section
               key={i}
               aria-roledescription="slide"
-              aria-label={`Step ${i + 1} of ${slides.length}`}
+              aria-label={t.shell.stepOf(i + 1, slides.length)}
               aria-hidden={i !== step}
               inert={i !== step}
               className="h-full w-full shrink-0 overflow-y-auto px-4 py-4"
@@ -139,7 +135,7 @@ export function PrimaryButton({
       type="button"
       disabled={disabled}
       onClick={onClick}
-      className="w-full rounded-xl bg-blue-700 py-3.5 text-sm font-semibold text-white shadow-md shadow-blue-700/20 transition hover:bg-blue-800 disabled:bg-slate-300 disabled:text-slate-600 disabled:shadow-none"
+      className="w-full rounded-xl bg-blue-700 px-3 py-3.5 text-sm font-semibold leading-snug text-white shadow-md shadow-blue-700/20 transition hover:bg-blue-800 disabled:bg-slate-300 disabled:text-slate-600 disabled:shadow-none"
     >
       {children}
     </button>

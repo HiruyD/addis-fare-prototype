@@ -1,8 +1,7 @@
-/** Formatting and validation helpers for the UI. All values are mock. */
-
-export function formatETB(amount: number): string {
-  return `${amount.toLocaleString("en-US")} ETB`;
-}
+/**
+ * Parsing and validation helpers. All values are mock.
+ * Display money with `t.common.money(n)` from lib/i18n.ts (EN / AM).
+ */
 
 /** Taxi codes like "AA-4182" or "ADD-1042". IDs are opaque; this is a UI hint only. */
 export const TAXI_CODE_PATTERN = /^[A-Z]{2,3}-\d{4}$/;

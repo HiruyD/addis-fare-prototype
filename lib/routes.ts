@@ -20,7 +20,25 @@ export interface MockRoute {
 export const ROUTES: readonly MockRoute[] = routesJson as MockRoute[];
 
 export const SEAT_IDS: readonly SeatId[] = [
-  1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14,
+  1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15,
+];
+
+/**
+ * Physical 15-seat minibus layout (SPEC.md), as a 4-column grid read row by
+ * row. `null` is the aisle / door gap. Shared by the Passenger seat picker and
+ * the Redat manifest so both always show the same arrangement:
+ *   Driver · _ · 1 · 2
+ *   3 · 4 · 5 · _
+ *   6 · 7 · 8 · _
+ *   9 · 10 · 11 · _
+ *   12 · 13 · 14 · 15   (back row of four)
+ */
+export const SEAT_ROWS: readonly (readonly (SeatId | "driver" | null)[])[] = [
+  ["driver", null, 1, 2],
+  [3, 4, 5, null],
+  [6, 7, 8, null],
+  [9, 10, 11, null],
+  [12, 13, 14, 15],
 ];
 
 export function getRoute(routeId: string): MockRoute | undefined {

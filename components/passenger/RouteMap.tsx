@@ -1,3 +1,7 @@
+"use client";
+
+import { useT } from "@/lib/useI18n";
+
 /**
  * Schematic route map (SVG, no tiles, no map API). Positions are illustrative,
  * not geographic; it only draws the stops listed in data/mock-routes.json.
@@ -11,12 +15,13 @@ export function RouteMap({
   originStop: string;
   destinationStop: string;
 }) {
+  const t = useT();
   const W = 320;
   const H = 150;
   const n = stops.length;
   const pts = stops.map((_, i) => {
-    const t = n === 1 ? 0.5 : i / (n - 1);
-    return { x: 40 + t * (W - 80), y: H / 2 + (i % 2 === 0 ? -1 : 1) * 26 * Math.sin(Math.PI * t + 0.6) };
+    const f = n === 1 ? 0.5 : i / (n - 1);
+    return { x: 40 + f * (W - 80), y: H / 2 + (i % 2 === 0 ? -1 : 1) * 26 * Math.sin(Math.PI * f + 0.6) };
   });
   const oi = stops.indexOf(originStop);
   const di = stops.indexOf(destinationStop);
@@ -33,7 +38,12 @@ export function RouteMap({
 
   return (
     <figure className="overflow-hidden rounded-xl border border-slate-200 bg-slate-50">
-      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Schematic map: ${stops.join(" to ")}`} className="block w-full">
+      <svg
+        viewBox={`0 0 ${W} ${H}`}
+        role="img"
+        aria-label={t.route.mapAria(stops.map(t.common.stop))}
+        className="block w-full"
+      >
         {/* Street grid */}
         <g stroke="#e2e8f0" strokeWidth={6}>
           {[30, 75, 120].map((y) => (
@@ -63,7 +73,7 @@ export function RouteMap({
         })}
       </svg>
       <figcaption className="border-t border-slate-200 px-3 py-1.5 text-[10px] text-slate-500">
-        Schematic, not to scale
+        {t.route.schematic}
       </figcaption>
     </figure>
   );

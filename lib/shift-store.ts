@@ -6,7 +6,7 @@
  * - Every record uses the shared wire types from lib/contracts.ts unchanged.
  * - Nothing here talks to a payment provider. "paid" and "sent" are simulated.
  * - State is persisted to localStorage and synced across tabs, so Passenger
- *   and Weyala can be demoed side by side in two windows.
+ *   and Redat can be demoed side by side in two windows.
  * - When `feat/ledger-sim` lands its API handlers, these actions are the seam
  *   to swap for fetch calls; the record shapes should not need to change.
  */
@@ -47,7 +47,8 @@ export interface ShiftState {
   seq: number;
 }
 
-const STORAGE_KEY = "addis-fare:shift:v1";
+// v2: 15-seat manifest. Older 14-seat snapshots are ignored.
+const STORAGE_KEY = "addis-fare:shift:v2";
 
 function emptySeats(): SeatState[] {
   return SEAT_IDS.map((seatId) => ({ seatId, status: "empty", destinationStop: null }));
@@ -77,7 +78,7 @@ function isShiftState(v: unknown): v is ShiftState {
     typeof s.taxiCode === "string" &&
     typeof s.routeId === "string" &&
     Array.isArray(s.seats) &&
-    s.seats.length === 14 &&
+    s.seats.length === SEAT_IDS.length &&
     Array.isArray(s.fares) &&
     Array.isArray(s.changes) &&
     typeof s.seq === "number"
@@ -321,7 +322,7 @@ export function markChangeSent(changeId: string) {
   setState((s) => {
     const rec = s.changes.find((c) => c.id === changeId);
     const fare = rec && s.fares.find((f) => f.id === rec.fareIntentId);
-    // Change can only be sent once the Weyala has accepted the cash.
+    // Change can only be sent once the Redat has accepted the cash.
     if (!rec || rec.status !== "pending" || fare?.status !== "paid") return s;
     return {
       ...s,
