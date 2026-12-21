@@ -1,0 +1,18 @@
+[
+  {
+    "routeId": "bole-medhanialem-megenagna",
+    "stops": ["Bole Medhanialem", "Megenagna"],
+    "fares": [
+      { "originStop": "Bole Medhanialem", "destinationStop": "Megenagna", "amountETB": 20 }
+    ]
+  },
+  {
+    "routeId": "piassa-mexico-saris",
+    "stops": ["Piassa", "Mexico", "Saris"],
+    "fares": [
+      { "originStop": "Piassa", "destinationStop": "Mexico", "amountETB": 18 },
+      { "originStop": "Mexico", "destinationStop": "Saris", "amountETB": 22 },
+      { "originStop": "Piassa", "destinationStop": "Saris", "amountETB": 40 }
+    ]
+  }
+]
