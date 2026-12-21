@@ -25,17 +25,17 @@ Backend/API/ledger work belongs on `feat/ledger-sim`.
 ## Seats: 15, one shared layout
 
 `SeatId` is 1–15 (`SEAT_IDS` in `lib/routes.ts`). Both the Passenger seat
-picker and the Redat manifest render `SEAT_ROWS` (4-column grid, `null` = aisle):
+picker and the Redat manifest render `SEAT_TOP_ROW` + `SEAT_BODY_ROWS`:
 
 ```
-Driver ·  _  ·  1 ·  2
-   3   ·  4  ·  5 ·  _
+[ Driver ]   [ 1 ] [ 2 ]      ← top row: 3 equal 1fr tracks; Driver→1 gap 16px, 1→2 gap 8px
+   3   ·  4  ·  5 ·  _        ← rows 2–5: 4-column grid, `null` = aisle
    6   ·  7  ·  8 ·  _
    9   · 10  · 11 ·  _
-  12   · 13  · 14 · 15     ← back row of four
+  12   · 13  · 14 · 15        ← back row of four
 ```
 
-Change the layout only in `SEAT_ROWS`. The shift store's storage key is
+Change the layout only in `SEAT_TOP_ROW` / `SEAT_BODY_ROWS`. The shift store's storage key is
 versioned (`addis-fare:shift:v2`); bump it if the seat shape changes again.
 
 ## i18n: English / Amharic
@@ -96,13 +96,13 @@ components/
     ReceiptPanel.tsx          Live receipt (one FareIntent per seat)
   redat/
     RedatApp.tsx        Header, voice toggle, manifest, undo, recent fares
-    SeatManifest.tsx    15-seat grid (SEAT_ROWS); tap actions
+    SeatManifest.tsx    15-seat map (SEAT_TOP_ROW + SEAT_BODY_ROWS); tap actions
     SoundboxBanner.tsx  Visual "fare landed" banner
     useFareVoice.ts     Web Speech API announcements (am-ET / en-US)
     ChangeDrawer.tsx    Accept/decline cash, walk-in fares, send change (mock)
 lib/
   contracts.ts          Shared wire types (SeatId 1–15)
-  routes.ts             Fixture helpers + SEAT_IDS + SEAT_ROWS
+  routes.ts             Fixture helpers + SEAT_IDS + SEAT_TOP_ROW / SEAT_BODY_ROWS
   i18n.ts               en / am dictionaries (Dict type), stop display names
   useI18n.ts            useLang / useT / setLang (localStorage + cross-tab)
   format.ts             parseWholeBirr, formatTime, taxi-code & phone checks

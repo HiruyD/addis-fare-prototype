@@ -50,7 +50,7 @@ export function SlideShell({
               {t.shell.initials}
             </span>
           )}
-          <p className="truncate text-sm font-semibold uppercase tracking-wide">{t.shell.appBar}</p>
+          <p className="truncate text-sm font-semibold tracking-wide">{t.shell.appBar}</p>
           <span className="ml-auto shrink-0 rounded-full bg-white/15 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide">
             {t.common.mock}
           </span>

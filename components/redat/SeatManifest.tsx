@@ -2,7 +2,7 @@
 
 import { SEAT_STYLES } from "@/components/ui";
 import type { FareIntent, SeatId, SeatState, SeatStatus } from "@/lib/contracts";
-import { SEAT_IDS, SEAT_ROWS } from "@/lib/routes";
+import { SEAT_BODY_ROWS, SEAT_IDS, SEAT_TOP_ROW } from "@/lib/routes";
 import { useT } from "@/lib/useI18n";
 
 export type SeatAction =
@@ -11,8 +11,8 @@ export type SeatAction =
   | { kind: "walk_in"; seatId: SeatId };
 
 /**
- * 15-seat minibus manifest using the shared SEAT_ROWS layout:
- * driver + 1–2, rows of three, and a back row of four (12–15).
+ * 15-seat minibus manifest using the shared layout (SEAT_TOP_ROW +
+ * SEAT_BODY_ROWS): driver + 1–2, rows of three, and a back row of four.
  */
 export function SeatManifest({
   seats,
@@ -31,22 +31,31 @@ export function SeatManifest({
         <span>{t.manifest.front}</span>
         <span>{t.manifest.seatCount(SEAT_IDS.length)}</span>
       </div>
-      <div className="grid grid-cols-4 gap-1.5 sm:gap-2">
-        {SEAT_ROWS.flat().map((cell, i) => {
-          if (cell === null) return <span key={`aisle${i}`} aria-hidden />;
-          if (cell === "driver")
-            return (
-              <div
-                key="driver"
-                className="grid min-h-24 place-items-center rounded-xl border border-dashed border-slate-300 text-xs font-medium text-slate-400"
-              >
-                {t.manifest.driver}
-              </div>
-            );
-          const seat = byId.get(cell);
-          if (!seat) return <span key={`missing${cell}`} aria-hidden />;
-          return <SeatTile key={cell} seat={seat} fare={fareBySeat.get(cell)} onAction={onAction} />;
-        })}
+      <div className="flex flex-col gap-1.5 sm:gap-2">
+        {/* Top row: Driver, 1, 2 in three equal 1fr tracks, with a 16px
+            spacer after the driver and 8px between seats 1 and 2. */}
+        <div className="grid grid-cols-[minmax(0,1fr)_1rem_minmax(0,1fr)_0.5rem_minmax(0,1fr)]">
+          <div className="grid min-h-24 place-items-center rounded-xl border border-dashed border-slate-300 text-xs font-medium text-slate-400">
+            {t.manifest.driver}
+          </div>
+          {[SEAT_TOP_ROW[1], SEAT_TOP_ROW[2]].map((id, i) => {
+            const seat = byId.get(id);
+            return [
+              <span key={`spacer${i}`} aria-hidden />,
+              seat ? <SeatTile key={id} seat={seat} fare={fareBySeat.get(id)} onAction={onAction} /> : <span key={id} />,
+            ];
+          })}
+        </div>
+
+        {/* Rows 2–5 (3–5, 6–8, 9–11, 12–15): unchanged 4-column grid. */}
+        <div className="grid grid-cols-4 gap-1.5 sm:gap-2">
+          {SEAT_BODY_ROWS.flat().map((cell, i) => {
+            if (cell === null) return <span key={`aisle${i}`} aria-hidden />;
+            const seat = byId.get(cell);
+            if (!seat) return <span key={`missing${cell}`} aria-hidden />;
+            return <SeatTile key={cell} seat={seat} fare={fareBySeat.get(cell)} onAction={onAction} />;
+          })}
+        </div>
       </div>
       <Legend />
     </div>

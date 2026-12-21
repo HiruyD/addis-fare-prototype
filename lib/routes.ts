@@ -24,17 +24,22 @@ export const SEAT_IDS: readonly SeatId[] = [
 ];
 
 /**
- * Physical 15-seat minibus layout (SPEC.md), as a 4-column grid read row by
- * row. `null` is the aisle / door gap. Shared by the Passenger seat picker and
- * the Redat manifest so both always show the same arrangement:
- *   Driver · _ · 1 · 2
+ * Physical 15-seat minibus layout (SPEC.md), shared by the Passenger seat
+ * picker and the Redat manifest so both always show the same arrangement.
+ *
+ * Top row: three equal-width boxes. The gap between the driver and seat 1 is
+ * wider than the gap between seats 1 and 2 (see the components for spacing).
+ */
+export const SEAT_TOP_ROW: readonly ["driver", SeatId, SeatId] = ["driver", 1, 2];
+
+/**
+ * Rows 2–5 as a 4-column grid read row by row; `null` is the aisle / door gap:
  *   3 · 4 · 5 · _
  *   6 · 7 · 8 · _
  *   9 · 10 · 11 · _
  *   12 · 13 · 14 · 15   (back row of four)
  */
-export const SEAT_ROWS: readonly (readonly (SeatId | "driver" | null)[])[] = [
-  ["driver", null, 1, 2],
+export const SEAT_BODY_ROWS: readonly (readonly (SeatId | null)[])[] = [
   [3, 4, 5, null],
   [6, 7, 8, null],
   [9, 10, 11, null],

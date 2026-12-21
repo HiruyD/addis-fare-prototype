@@ -7,7 +7,7 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   // No `title` here: <LangSync /> renders a translated <title> per page.
-  description: "A mock Addis Ababa minibus taxi fare experience",
+  description: "iRedat: a mock Addis Ababa minibus taxi fare experience",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

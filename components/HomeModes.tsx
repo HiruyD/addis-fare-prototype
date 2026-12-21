@@ -23,7 +23,7 @@ export function HomeModes() {
   return (
     <div className="mx-auto flex max-w-3xl flex-col gap-8 px-6 py-14">
       <div className="space-y-4">
-        <p className="text-sm font-semibold uppercase tracking-[0.18em] text-blue-700">
+        <p className="text-sm font-semibold tracking-[0.12em] text-blue-700">
           {t.home.eyebrow}
         </p>
         <h1 className="text-4xl font-semibold tracking-tight text-balance text-slate-950 sm:text-5xl">

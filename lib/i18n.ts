@@ -31,13 +31,13 @@ const STOPS_AM: Record<string, string> = {
 const en = {
   meta: {
     htmlLang: "en",
-    home: "Addis Fare Prototype",
-    passenger: "Passenger · Addis Fare",
-    redat: "Redat · Addis Fare",
+    home: "iRedat Prototype",
+    passenger: "Passenger · iRedat",
+    redat: "Redat · iRedat",
   },
   common: {
-    appName: "Addis Fare",
-    appInitials: "AF",
+    appName: "iRedat",
+    appInitials: "iR",
     mock: "Mock",
     passenger: "Passenger",
     redat: "Redat",
@@ -74,7 +74,7 @@ const en = {
     paid_cash: "Paid · cash",
   } satisfies Record<SeatStatus, string>,
   home: {
-    eyebrow: "Addis Fare · Prototype",
+    eyebrow: "iRedat · Prototype",
     title: "A simpler way to pay for a minibus ride.",
     intro:
       "Pick a mode. Open both in separate windows to watch a fare move from passenger to Redat. Every payment here is simulated.",
@@ -85,8 +85,8 @@ const en = {
     open: (mode: string) => `Open ${mode} mode →`,
   },
   shell: {
-    appBar: "Taxi Fare Addis",
-    initials: "TFA",
+    appBar: "iRedat",
+    initials: "iR",
     back: "Back",
     progress: "Booking progress",
     done: "Done",
@@ -300,13 +300,13 @@ export type Dict = typeof en;
 const am: Dict = {
   meta: {
     htmlLang: "am",
-    home: "አዲስ ፌር ሙከራ",
-    passenger: "ተሳፋሪ · አዲስ ፌር",
-    redat: "ረዳት · አዲስ ፌር",
+    home: "አይ! ረዳት ሙከራ",
+    passenger: "ተሳፋሪ · አይ! ረዳት",
+    redat: "ረዳት · አይ! ረዳት",
   },
   common: {
-    appName: "አዲስ ፌር",
-    appInitials: "አፌ",
+    appName: "አይ! ረዳት",
+    appInitials: "ረ",
     mock: "ሙከራ",
     passenger: "ተሳፋሪ",
     redat: "ረዳት",
@@ -343,7 +343,7 @@ const am: Dict = {
     paid_cash: "ተከፍሏል · ጥሬ",
   },
   home: {
-    eyebrow: "አዲስ ፌር · ሙከራ",
+    eyebrow: "አይ! ረዳት · ሙከራ",
     title: "ለሚኒባስ ጉዞ ቀላል የክፍያ መንገድ።",
     intro:
       "ሁነታ ይምረጡ። ክፍያ ከተሳፋሪ ወደ ረዳት ሲሄድ ለማየት ሁለቱንም በተለያዩ መስኮቶች ይክፈቱ። እዚህ ያሉ ሁሉም ክፍያዎች አስመሳይ ናቸው።",
@@ -354,8 +354,8 @@ const am: Dict = {
     open: (mode: string) => `የ${mode} ሁነታን ክፈት →`,
   },
   shell: {
-    appBar: "ታክሲ ፌር አዲስ",
-    initials: "ታፌ",
+    appBar: "አይ! ረዳት",
+    initials: "ረ",
     back: "ተመለስ",
     progress: "የጉዞ ማስያዝ ሂደት",
     done: "ተጠናቋል",
