@@ -1,6 +1,7 @@
 "use client";
 
 import { SEAT_STYLES } from "@/components/ui";
+import { pendingAdjustment } from "@/lib/adjustments";
 import type { FareIntent, SeatId, SeatState, SeatStatus } from "@/lib/contracts";
 import { SEAT_BODY_ROWS, SEAT_IDS, SEAT_TOP_ROW } from "@/lib/routes";
 import { useT } from "@/lib/useI18n";
@@ -8,7 +9,8 @@ import { useT } from "@/lib/useI18n";
 export type SeatAction =
   | { kind: "weraj"; seat: SeatState }
   | { kind: "accept_cash"; fare: FareIntent }
-  | { kind: "walk_in"; seatId: SeatId };
+  | { kind: "walk_in"; seatId: SeatId }
+  | { kind: "review"; seatId: SeatId };
 
 /**
  * 15-seat minibus manifest using the shared layout (SEAT_TOP_ROW +
@@ -76,9 +78,15 @@ function SeatTile({
   const pendingCash = seat.status === "pending" && fare?.paymentMethod === "cash";
   const pendingDigital = seat.status === "pending" && !pendingCash;
 
+  const pending = fare && seat.status !== "empty" ? pendingAdjustment(fare) : undefined;
+
   let hint = "";
   let action: SeatAction | null = null;
-  if (seat.status === "paid_digital" || seat.status === "paid_cash") {
+  if (pending) {
+    // A pending extension / refund takes priority over drop-off.
+    hint = t.review.hint;
+    action = { kind: "review", seatId: seat.seatId };
+  } else if (seat.status === "paid_digital" || seat.status === "paid_cash") {
     hint = t.manifest.hintDropOff;
     action = { kind: "weraj", seat };
   } else if (pendingCash && fare) {
@@ -92,13 +100,18 @@ function SeatTile({
   }
 
   const dest = seat.destinationStop ? t.common.stop(seat.destinationStop) : null;
+  const badge = pending
+    ? pending.type === "extension"
+      ? t.review.badgeExtension(t.common.money(pending.amountDeltaETB))
+      : t.review.badgeRefund(t.common.money(-pending.amountDeltaETB))
+    : null;
 
   return (
     <button
       type="button"
       disabled={!action}
       onClick={() => action && onAction(action)}
-      aria-label={[t.common.seat(seat.seatId), t.seatStatus[seat.status], dest, hint]
+      aria-label={[t.common.seat(seat.seatId), t.seatStatus[seat.status], dest, badge, hint]
         .filter(Boolean)
         .join(". ")}
       className={`group relative flex min-h-24 min-w-0 flex-col justify-between rounded-xl border-2 p-1.5 text-left transition active:scale-[0.97] disabled:cursor-default sm:p-2 ${style.className} ${
@@ -115,6 +128,15 @@ function SeatTile({
         </span>
       ) : (
         <span className="mt-1 text-[11px] leading-tight [overflow-wrap:anywhere]">{t.seatStatus[seat.status]}</span>
+      )}
+      {badge && (
+        <span
+          className={`mt-1 rounded-md px-1 py-0.5 text-[10px] font-bold leading-tight text-white [overflow-wrap:anywhere] ${
+            pending?.type === "extension" ? "bg-violet-600" : "bg-rose-600"
+          }`}
+        >
+          {badge}
+        </span>
       )}
       <span className="mt-1 text-[10px] font-medium leading-tight opacity-80">{hint}</span>
       {fare && seat.status !== "empty" && (

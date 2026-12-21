@@ -33,10 +33,17 @@ export function ShiftSummaryBar() {
       tone: tot.pendingChangeETB > 0 ? "text-amber-300" : "text-slate-400",
     },
     {
+      // Logged separately from gross fares above.
+      label: t.summary.refunds,
+      value: t.common.money(tot.refundsETB),
+      detail: t.summary.refundSplit(t.common.money(tot.refundCashETB), t.common.money(tot.refundDigitalETB)),
+      tone: tot.refundsETB > 0 ? "text-rose-300" : "text-slate-400",
+    },
+    {
       label: t.summary.pending,
-      value: String(tot.pendingFaresCount),
+      value: String(tot.pendingFaresCount + tot.pendingAdjustmentsCount),
       detail: t.summary.pendingFares,
-      tone: tot.pendingFaresCount > 0 ? "text-amber-300" : "text-slate-400",
+      tone: tot.pendingFaresCount + tot.pendingAdjustmentsCount > 0 ? "text-amber-300" : "text-slate-400",
     },
   ];
 
@@ -46,7 +53,7 @@ export function ShiftSummaryBar() {
       aria-live="polite"
       className="border-t border-slate-200 bg-slate-950 text-white"
     >
-      <div className="mx-auto grid max-w-6xl grid-cols-4 gap-1.5 px-3 py-2 sm:grid-cols-5 sm:gap-2 sm:px-4 sm:py-3">
+      <div className="mx-auto grid max-w-6xl grid-cols-5 gap-1 px-2 py-2 sm:grid-cols-6 sm:gap-2 sm:px-4 sm:py-3">
         <div className="hidden flex-col justify-center sm:flex">
           <p className="text-[11px] font-semibold uppercase tracking-widest text-slate-400">
             {t.summary.shift(shift.taxiCode)}
@@ -56,11 +63,11 @@ export function ShiftSummaryBar() {
           </p>
         </div>
         {items.map((it) => (
-          <div key={it.label} className="min-w-0 rounded-lg bg-white/5 px-2 py-1.5 sm:px-3 sm:py-2">
+          <div key={it.label} className="min-w-0 rounded-lg bg-white/5 px-1.5 py-1.5 sm:px-3 sm:py-2">
             <p className="text-[10px] uppercase leading-tight tracking-wide text-slate-400 sm:text-[11px]">
               {it.label}
             </p>
-            <p className={`text-sm font-semibold tabular-nums sm:text-base ${it.tone}`}>
+            <p className={`text-xs font-semibold tabular-nums [overflow-wrap:anywhere] sm:text-base ${it.tone}`}>
               {it.value}
             </p>
             <p className="hidden text-[11px] text-slate-400 sm:block">{it.detail}</p>

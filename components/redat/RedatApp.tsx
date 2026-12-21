@@ -61,7 +61,7 @@ export function RedatApp() {
   const pendingCash = shift.fares.filter(
     (f) => f.paymentMethod === "cash" && f.status === "pending",
   ).length;
-  const badge = totals.pendingChangeCount + pendingCash;
+  const badge = totals.pendingChangeCount + pendingCash + totals.pendingAdjustmentsCount;
 
   function onAction(a: SeatAction) {
     if (a.kind === "weraj") {
@@ -69,6 +69,9 @@ export function RedatApp() {
       setUndo(a.seat);
     } else if (a.kind === "accept_cash") {
       settleFare(a.fare.id, "paid");
+    } else if (a.kind === "review") {
+      setDrawerSeat(null);
+      setDrawerOpen(true);
     } else {
       setDrawerSeat(a.seatId);
       setDrawerOpen(true);

@@ -1,20 +1,15 @@
 /**
  * Typed access to the shared route fixture (data/mock-routes.json).
- * UI-only helpers: these do not change the wire contract in lib/contracts.ts.
+ * A route is an ordered list of stop names. Any forward trip (a later stop on
+ * the same route) is a trip; its fare comes from `quoteTrip()` in
+ * lib/tariff.ts. There are no reverse trips.
  */
 import routesJson from "@/data/mock-routes.json";
 import type { SeatId } from "@/lib/contracts";
 
-export interface MockFare {
-  originStop: string;
-  destinationStop: string;
-  amountETB: number;
-}
-
 export interface MockRoute {
   routeId: string;
   stops: string[];
-  fares: MockFare[];
 }
 
 export const ROUTES: readonly MockRoute[] = routesJson as MockRoute[];
@@ -50,38 +45,27 @@ export function getRoute(routeId: string): MockRoute | undefined {
   return ROUTES.find((r) => r.routeId === routeId);
 }
 
-/** Only listed origin/destination pairs are supported (no reverse fares). */
-export function findFare(
-  routeId: string,
-  originStop: string,
-  destinationStop: string,
-): MockFare | undefined {
-  return getRoute(routeId)?.fares.find(
-    (f) => f.originStop === originStop && f.destinationStop === destinationStop,
-  );
-}
-
+/** Stops a trip can start from: every stop except the last. */
 export function originsFor(routeId: string): string[] {
-  const route = getRoute(routeId);
-  if (!route) return [];
-  return route.stops.filter((s) => route.fares.some((f) => f.originStop === s));
+  return getRoute(routeId)?.stops.slice(0, -1) ?? [];
 }
 
+/** Stops after `originStop` on the route (forward trips only). */
 export function destinationsFor(routeId: string, originStop: string): string[] {
-  const route = getRoute(routeId);
-  if (!route) return [];
-  return route.stops.filter((s) =>
-    route.fares.some((f) => f.originStop === originStop && f.destinationStop === s),
-  );
+  const stops = getRoute(routeId)?.stops ?? [];
+  const i = stops.indexOf(originStop);
+  return i < 0 ? [] : stops.slice(i + 1);
 }
 
-/** Every stop that is a valid destination on a route. */
-export function destinationStopsFor(routeId: string): string[] {
-  const route = getRoute(routeId);
-  if (!route) return [];
-  return route.stops.filter((s) => route.fares.some((f) => f.destinationStop === s));
+/** Stops strictly between two stops on the route, in order. */
+export function stopsBetween(routeId: string, fromStop: string, toStop: string): string[] {
+  const stops = getRoute(routeId)?.stops ?? [];
+  const a = stops.indexOf(fromStop);
+  const b = stops.indexOf(toStop);
+  return a < 0 || b < 0 || b <= a ? [] : stops.slice(a + 1, b);
 }
 
-export function routeLabel(route: MockRoute): string {
-  return route.stops.join(" → ");
+/** Stops after `stop` on the route. */
+export function stopsAfter(routeId: string, stop: string): string[] {
+  return destinationsFor(routeId, stop);
 }

@@ -8,8 +8,8 @@ import {
   normalizeTaxiCode,
   parseWholeBirr,
 } from "@/lib/format";
-import { destinationsFor, findFare, originsFor } from "@/lib/routes";
-import { calculateMinibusFareETB, type TariffQuote } from "@/lib/tariff";
+import { destinationsFor, originsFor } from "@/lib/routes";
+import { quoteTrip } from "@/lib/tariff";
 import {
   createChangeRecord,
   createFareIntent,
@@ -42,7 +42,6 @@ export function PassengerApp() {
   const [boardedCode, setBoardedCode] = useState<string | null>(null);
   const [origin, setOrigin] = useState("");
   const [destination, setDestination] = useState("");
-  const [distanceDraft, setDistanceDraft] = useState("");
   const [selected, setSelected] = useState<SeatId[]>([]);
   const [agreedTotal, setAgreedTotal] = useState<number | null>(null);
   const [method, setMethod] = useState<PaymentMethod>("telebirr");
@@ -53,7 +52,6 @@ export function PassengerApp() {
   });
   const [simulateFailure, setSimulateFailure] = useState(false);
   const [bookingIds, setBookingIds] = useState<string[]>([]);
-  const [bookingQuote, setBookingQuote] = useState<TariffQuote | null>(null);
 
   // ---- Derived state (no effects) ----
   const code = normalizeTaxiCode(codeDraft);
@@ -65,10 +63,9 @@ export function PassengerApp() {
   const destinationStop = destinations.includes(destination)
     ? destination
     : (destinations[0] ?? "");
-  const fare = findFare(shift.routeId, originStop, destinationStop);
-  const distanceKm = distanceDraft.trim() !== "" ? Number(distanceDraft) : NaN;
-  const quote = calculateMinibusFareETB(distanceKm);
-  const fareETB = fare && quote.status === "quoted" ? quote.amountETB : null;
+  // Fare is resolved internally from the stop pair; no distance in the UI.
+  const quote = quoteTrip(shift.routeId, originStop, destinationStop);
+  const fareETB = quote.status === "quoted" ? quote.amountETB : null;
   const routeLocked = shift.seats.some((s) => s.status !== "empty");
 
   // Drop any selected seat that someone else has taken meanwhile.
@@ -102,7 +99,7 @@ export function PassengerApp() {
   // What blocks leaving each step.
   const blockers: (string | null)[] = [
     codeOk ? null : t.cta.enterCode,
-    !fare ? t.cta.chooseTrip : fareETB === null ? t.cta.rateNeeded : null,
+    quote.status === "unknown_trip" ? t.cta.chooseTrip : fareETB === null ? t.cta.rateNeeded : null,
     seats.length > 0 ? null : t.cta.selectSeat,
     payBlocker(),
   ];
@@ -126,7 +123,7 @@ export function PassengerApp() {
   }
 
   function pay() {
-    if (!fare || fareETB === null || quote.status !== "quoted") return;
+    if (fareETB === null) return;
     const ordered = [...seats].sort((a, b) => a - b);
     // One FareIntent per seat: SPEC's FareIntent.seatId is a single seat.
     const intents = ordered.map((seatId) =>
@@ -139,7 +136,6 @@ export function PassengerApp() {
       }),
     );
     setBookingIds(intents.map((i) => i.id));
-    setBookingQuote(quote);
     setSelected([]);
     setAgreedTotal(null);
     setStep(RECEIPT_STEP);
@@ -222,11 +218,9 @@ export function PassengerApp() {
           destinationStop={destinationStop}
           fareETB={fareETB}
           quote={quote}
-          distanceDraft={distanceDraft}
-          onDistance={(value) => { setDistanceDraft(value); setAgreedTotal(null); }}
-          onRoute={(r) => { setBoarding(shift.taxiCode, r); setDistanceDraft(""); setAgreedTotal(null); }}
-          onOrigin={(s) => { setOrigin(s); setDistanceDraft(""); setAgreedTotal(null); }}
-          onDestination={(s) => { setDestination(s); setDistanceDraft(""); setAgreedTotal(null); }}
+          onRoute={(r) => setBoarding(shift.taxiCode, r)}
+          onOrigin={setOrigin}
+          onDestination={setDestination}
         />,
         <SeatStep
           key="seats"
@@ -241,7 +235,6 @@ export function PassengerApp() {
           seats={seats}
           fareETB={fareETB}
           totalETB={totalETB}
-          quote={quote}
           agreed={agreed}
           onAgree={(v) => setAgreedTotal(v ? totalETB : null)}
           method={method}
@@ -258,7 +251,6 @@ export function PassengerApp() {
         <ReceiptPanel
           key="receipt"
           fares={booking}
-          quote={bookingQuote}
           change={bookingChange}
           queuedIds={shift.offlineQueue}
         />,

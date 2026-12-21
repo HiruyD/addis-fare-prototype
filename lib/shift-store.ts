@@ -11,8 +11,11 @@
  *   to swap for fetch calls; the record shapes should not need to change.
  */
 import { useSyncExternalStore } from "react";
+import { currentDestination } from "@/lib/adjustments";
 import type {
+  AdjustmentType,
   CashChangeRecord,
+  FareAdjustment,
   FareIntent,
   PaymentMethod,
   PayoutMethod,
@@ -47,8 +50,8 @@ export interface ShiftState {
   seq: number;
 }
 
-// v2: 15-seat manifest. Older 14-seat snapshots are ignored.
-const STORAGE_KEY = "addis-fare:shift:v2";
+// v3: FareIntent.adjustments + stop-based routes. Older snapshots are ignored.
+const STORAGE_KEY = "addis-fare:shift:v3";
 
 function emptySeats(): SeatState[] {
   return SEAT_IDS.map((seatId) => ({ seatId, status: "empty", destinationStop: null }));
@@ -152,29 +155,53 @@ export function useShift(): ShiftState {
 // ---------------------------------------------------------------------------
 
 export interface ShiftTotals {
+  /** Gross takings: paid fares + settled extensions, by how they were paid. */
   digitalETB: number;
   digitalCount: number;
   cashETB: number;
   cashCount: number;
+  /** Fares still awaiting payment. */
   pendingFaresCount: number;
+  /** Extensions / early drop-offs waiting for the Redat. */
+  pendingAdjustmentsCount: number;
   pendingChangeETB: number;
   pendingChangeCount: number;
+  /** Settled early-drop-off refunds, logged separately from gross fares. */
+  refundsETB: number;
+  refundCashETB: number;
+  refundDigitalETB: number;
 }
 
 export function computeTotals(s: ShiftState): ShiftTotals {
   const paid = s.fares.filter((f) => f.status === "paid");
   const digital = paid.filter((f) => f.paymentMethod !== "cash");
   const cash = paid.filter((f) => f.paymentMethod === "cash");
+  const adjustments = paid.flatMap((f) => f.adjustments);
+  const settled = adjustments.filter((a) => a.status === "settled");
+  const ext = settled.filter((a) => a.type === "extension");
+  const refunds = settled.filter((a) => a.type === "early_dropoff_refund" && a.amountDeltaETB < 0);
   const pendingChange = s.changes.filter((c) => c.status === "pending");
   const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
+  // Refunds are stored as negative deltas; report them as positive amounts.
+  // (Negate each value, not the sum: -sum([]) would be -0 and render "-0".)
+  const refundCashETB = sum(refunds.filter((a) => a.method === "cash").map((a) => -a.amountDeltaETB));
+  const refundDigitalETB = sum(refunds.filter((a) => a.method !== "cash").map((a) => -a.amountDeltaETB));
   return {
-    digitalETB: sum(digital.map((f) => f.amountETB)),
+    digitalETB:
+      sum(digital.map((f) => f.amountETB)) +
+      sum(ext.filter((a) => a.method !== "cash").map((a) => a.amountDeltaETB)),
     digitalCount: digital.length,
-    cashETB: sum(cash.map((f) => f.amountETB)),
+    cashETB:
+      sum(cash.map((f) => f.amountETB)) +
+      sum(ext.filter((a) => a.method === "cash").map((a) => a.amountDeltaETB)),
     cashCount: cash.length,
     pendingFaresCount: s.fares.filter((f) => f.status === "pending").length,
+    pendingAdjustmentsCount: adjustments.filter((a) => a.status === "pending_redat").length,
     pendingChangeETB: sum(pendingChange.map((c) => c.changeDueETB)),
     pendingChangeCount: pendingChange.length,
+    refundsETB: refundCashETB + refundDigitalETB,
+    refundCashETB,
+    refundDigitalETB,
   };
 }
 
@@ -226,6 +253,7 @@ export function createFareIntent(input: NewFareInput): FareIntent {
       paymentMethod: input.paymentMethod,
       status: "pending",
       createdAt: new Date().toISOString(),
+      adjustments: [],
     };
     return {
       ...s,
@@ -327,6 +355,101 @@ export function markChangeSent(changeId: string) {
     return {
       ...s,
       changes: s.changes.map((c) => (c.id === changeId ? { ...c, status: "sent" } : c)),
+    };
+  });
+}
+
+export interface NewAdjustmentInput {
+  fareIntentId: string;
+  type: AdjustmentType;
+  toStopId: string;
+  amountDeltaETB: number;
+  method: PaymentMethod;
+  status: FareAdjustment["status"];
+}
+
+function landedFrom(fare: FareIntent, a: FareAdjustment): FareLanded {
+  return {
+    fareIntentId: a.id,
+    seatId: fare.seatId,
+    amountETB: a.amountDeltaETB,
+    paymentMethod: a.method,
+    destinationStop: a.toStopId,
+    at: Date.now(),
+  };
+}
+
+/**
+ * Appends an extension / early drop-off to a paid fare. The fare's own fields
+ * are never changed; the seat's destination follows the new stop.
+ */
+export function addAdjustment(input: NewAdjustmentInput): FareAdjustment | null {
+  let created: FareAdjustment | null = null;
+  setState((s) => {
+    const fare = s.fares.find((f) => f.id === input.fareIntentId);
+    if (!fare || fare.status !== "paid") return s;
+    if (fare.adjustments.some((a) => a.status === "pending_redat")) return s;
+    const adj: FareAdjustment = {
+      id: `adj_${String(s.seq).padStart(4, "0")}`,
+      type: input.type,
+      fromStopId: currentDestination(fare),
+      toStopId: input.toStopId,
+      amountDeltaETB: input.amountDeltaETB,
+      method: input.method,
+      status: input.status,
+      createdAt: new Date().toISOString(),
+    };
+    created = adj;
+    const updated: FareIntent = { ...fare, adjustments: [...fare.adjustments, adj] };
+    const seat = s.seats.find((x) => x.seatId === fare.seatId);
+    const seats =
+      seat && seat.status !== "empty"
+        ? updateSeat(s.seats, { ...seat, destinationStop: input.toStopId })
+        : s.seats;
+    const landed = adj.type === "extension" && adj.status === "settled" && adj.amountDeltaETB > 0;
+    return {
+      ...s,
+      seq: s.seq + 1,
+      fares: s.fares.map((f) => (f.id === fare.id ? updated : f)),
+      seats,
+      lastLanded: landed ? landedFrom(fare, adj) : s.lastLanded,
+    };
+  });
+  return created;
+}
+
+/**
+ * Redat settles a pending adjustment: accepts cash for an extension, or pays
+ * an early-drop-off refund (cash from the drawer, or a simulated digital
+ * reversal). A refunded passenger has got off, so their seat is freed.
+ */
+export function settleAdjustment(
+  fareIntentId: string,
+  adjustmentId: string,
+  opts: { refundMethod?: PaymentMethod } = {},
+) {
+  setState((s) => {
+    const fare = s.fares.find((f) => f.id === fareIntentId);
+    const adj = fare?.adjustments.find((a) => a.id === adjustmentId);
+    if (!fare || !adj || adj.status !== "pending_redat") return s;
+    const done: FareAdjustment = {
+      ...adj,
+      status: "settled",
+      method: adj.type === "early_dropoff_refund" ? (opts.refundMethod ?? adj.method) : adj.method,
+    };
+    const updated: FareIntent = {
+      ...fare,
+      adjustments: fare.adjustments.map((a) => (a.id === adj.id ? done : a)),
+    };
+    const seats =
+      done.type === "early_dropoff_refund"
+        ? updateSeat(s.seats, { seatId: fare.seatId, status: "empty", destinationStop: null })
+        : s.seats;
+    return {
+      ...s,
+      fares: s.fares.map((f) => (f.id === fare.id ? updated : f)),
+      seats,
+      lastLanded: done.type === "extension" ? landedFrom(fare, done) : s.lastLanded,
     };
   });
 }

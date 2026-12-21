@@ -10,8 +10,13 @@ Backend/API/ledger work belongs on `feat/ledger-sim`.
   fields; contract changes go through `SPEC.md` + `lib/contracts.ts` together.
   UI-only shapes (e.g. `FareLanded`, `MockRoute`) live next to the code that
   uses them and must not be sent over the wire.
-- **Routes and tariffs come from `data/mock-routes.json`** via `@/lib/routes`.
-  Only listed origin/destination pairs are valid; no reverse fares.
+- **Routes come from `data/mock-routes.json`** via `@/lib/routes` (ordered stop
+  names; any forward trip is valid, no reverse trips). **Fares come only from
+  `quoteTrip()` in `lib/tariff.ts`.**
+- **Never show kilometres.** Distances live inside `lib/tariff.ts` (internal
+  stop km → provisional brackets). `quoteTrip()` returns no distance; the UI
+  only shows stop names and ETB. `needs_api_rate` (the unquoted 10.1–15.0 km
+  gap) must block checkout / trip changes with `t.route.needsApiRateNotice`.
 - **Everything is mock.** No payment SDKs, keys, real phone numbers or network
   calls to providers. "paid" / "sent" are simulated; always show `MockNotice`
   near payment or transfer outcomes.
@@ -36,7 +41,7 @@ picker and the Redat manifest render `SEAT_TOP_ROW` + `SEAT_BODY_ROWS`:
 ```
 
 Change the layout only in `SEAT_TOP_ROW` / `SEAT_BODY_ROWS`. The shift store's storage key is
-versioned (`addis-fare:shift:v2`); bump it if the seat shape changes again.
+versioned (`addis-fare:shift:v3`); bump it whenever a stored record's shape changes.
 
 ## i18n: English / Amharic
 
@@ -93,7 +98,8 @@ components/
     SeatStep.tsx              03 Full-screen multi-select seat map (15 seats)
     PayStep.tsx               04 Review, tariff agreement, methods, cash change
     OfflineBalanceIndicator.tsx  Online/offline toggle, offline balance
-    ReceiptPanel.tsx          Live receipt (one FareIntent per seat)
+    ReceiptPanel.tsx          Live receipt / active ticket (one FareIntent per seat)
+    TripChangePanel.tsx       Extend trip / get off early (stop names + ETB)
   redat/
     RedatApp.tsx        Header, voice toggle, manifest, undo, recent fares
     SeatManifest.tsx    15-seat map (SEAT_TOP_ROW + SEAT_BODY_ROWS); tap actions
@@ -101,8 +107,10 @@ components/
     useFareVoice.ts     Web Speech API announcements (am-ET / en-US)
     ChangeDrawer.tsx    Accept/decline cash, walk-in fares, send change (mock)
 lib/
-  contracts.ts          Shared wire types (SeatId 1–15)
-  routes.ts             Fixture helpers + SEAT_IDS + SEAT_TOP_ROW / SEAT_BODY_ROWS
+  contracts.ts          Shared wire types (SeatId 1–15, FareAdjustment)
+  routes.ts             Fixture helpers (forward trips) + SEAT_IDS + seat layout
+  tariff.ts             Provisional brackets + internal stop km → quoteTrip()
+  adjustments.ts        Extension / early drop-off math (pure)
   i18n.ts               en / am dictionaries (Dict type), stop display names
   useI18n.ts            useLang / useT / setLang (localStorage + cross-tab)
   format.ts             parseWholeBirr, formatTime, taxi-code & phone checks
@@ -132,6 +140,20 @@ They enforce the SPEC lifecycle:
 Change records start `pending`; `markChangeSent` only works once the cash fare
 is `paid`. When `feat/ledger-sim` lands API handlers, swap the action bodies for
 `fetch` calls; component code should not need to change.
+
+## Mid-trip adjustments (`lib/adjustments.ts`)
+
+- A paid `FareIntent` is immutable; changes are appended to
+  `FareIntent.adjustments` (`extension` | `early_dropoff_refund`) via
+  `addAdjustment()` and settled by the Redat via `settleAdjustment()`.
+- Derive everything from the history: `currentDestination`, `paidSoFarETB`,
+  `extensionOptions`, `earlyDropOptions`, `canAdjust`. Don't store copies.
+- Passenger: `TripChangePanel` on the live receipt (stop names + ETB only).
+  Digital extensions settle after the mock timer; cash extensions and non-zero
+  refunds are `pending_redat`.
+- Redat: pending changes show as seat badges in `SeatManifest` and as rows in
+  the drawer's *Trip changes* section. Settling a refund frees the seat.
+  Refunds are reported separately from gross fares in `ShiftSummaryBar`.
 
 ## Passenger slide flow
 
