@@ -42,8 +42,9 @@ export const PAYMENT_METHODS: {
   swatch: string;
 }[] = [
   { id: "telebirr", label: "Telebirr", hint: "Mobile wallet", swatch: "bg-sky-500" },
-  { id: "cbe_birr", label: "CBE Birr", hint: "Mobile banking", swatch: "bg-violet-600" },
-  { id: "bank_qr", label: "Bank QR", hint: "Scan with any bank app", swatch: "bg-slate-800" },
+  { id: "cbe_birr", label: "CBE Birr", hint: "CBE mobile wallet", swatch: "bg-violet-600" },
+  // The mockup's "Mobile Banking" maps to the contract's `bank_qr` method.
+  { id: "bank_qr", label: "Mobile Banking", hint: "Bank app · QR", swatch: "bg-slate-800" },
   { id: "cash", label: "Cash", hint: "Change sent digitally", swatch: "bg-emerald-600" },
 ];
 

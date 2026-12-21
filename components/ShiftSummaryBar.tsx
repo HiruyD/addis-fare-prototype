@@ -1,11 +1,15 @@
 "use client";
 
+import { usePathname } from "next/navigation";
 import { formatETB } from "@/lib/format";
 import { computeTotals, useShift } from "@/lib/shift-store";
 
 /** Live shift totals: digital vs cash fares and pending (simulated) change. */
 export function ShiftSummaryBar() {
   const shift = useShift();
+  const pathname = usePathname();
+  // The passenger flow is a full-screen phone UI; shift totals are a crew view.
+  if (pathname === "/passenger") return null;
   const t = computeTotals(shift);
   const items = [
     {

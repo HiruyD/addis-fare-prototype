@@ -6,7 +6,7 @@ const MODES = [
     title: "Passenger",
     amharic: "ተሳፋሪ",
     body: "Board by taxi code, pick your stops and seat, and pay with Telebirr, CBE Birr, Bank QR or cash with digital change.",
-    tone: "bg-emerald-600",
+    tone: "bg-blue-700",
   },
   {
     href: "/weyala",
@@ -21,7 +21,7 @@ export default function Home() {
   return (
     <div className="mx-auto flex max-w-3xl flex-col gap-8 px-6 py-14">
       <div className="space-y-4">
-        <p className="text-sm font-semibold uppercase tracking-[0.18em] text-emerald-700">
+        <p className="text-sm font-semibold uppercase tracking-[0.18em] text-blue-700">
           Addis Fare · Prototype
         </p>
         <h1 className="text-4xl font-semibold tracking-tight text-slate-950 sm:text-5xl">
@@ -44,7 +44,7 @@ export default function Home() {
               {m.title} <span className="text-base font-normal text-slate-400">{m.amharic}</span>
             </h2>
             <p className="mt-2 text-sm leading-relaxed text-slate-600">{m.body}</p>
-            <p className="mt-4 text-sm font-semibold text-emerald-700 group-hover:underline">
+            <p className="mt-4 text-sm font-semibold text-blue-700 group-hover:underline">
               Open {m.title} mode →
             </p>
           </Link>

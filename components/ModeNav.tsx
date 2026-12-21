@@ -15,7 +15,7 @@ export function ModeNav() {
     <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/90 backdrop-blur">
       <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3">
         <Link href="/" className="flex items-center gap-2 font-semibold text-slate-950">
-          <span className="grid size-8 place-items-center rounded-lg bg-emerald-600 text-sm font-bold text-white">
+          <span className="grid size-8 place-items-center rounded-lg bg-blue-700 text-sm font-bold text-white">
             AF
           </span>
           <span className="hidden sm:inline">Addis Fare</span>

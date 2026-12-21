@@ -1,13 +1,17 @@
 "use client";
 
 import { useState } from "react";
-import { MockNotice } from "@/components/MockNotice";
 import { methodLabel } from "@/components/ui";
 import type { PaymentMethod, SeatId } from "@/lib/contracts";
-import { formatETB, isValidMockPhone, parseWholeBirr } from "@/lib/format";
+import {
+  formatETB,
+  isValidMockPhone,
+  isValidTaxiCode,
+  normalizeTaxiCode,
+  parseWholeBirr,
+} from "@/lib/format";
 import { destinationsFor, findFare, originsFor } from "@/lib/routes";
 import {
-  changeForFare,
   createChangeRecord,
   createFareIntent,
   payFromOfflineBalance,
@@ -15,29 +19,43 @@ import {
   settleFare,
   useShift,
 } from "@/lib/shift-store";
-import { BoardingSelector } from "./BoardingSelector";
-import { OfflineBalanceIndicator } from "./OfflineBalanceIndicator";
-import { PaymentMethodSelector, type CashDraft } from "./PaymentMethodSelector";
-import { ReceiptCard } from "./ReceiptCard";
-import { RouteStopPicker } from "./RouteStopPicker";
+import { BoardTaxiStep } from "./BoardTaxiStep";
+import { PayStep, type CashDraft } from "./PayStep";
+import { ReceiptPanel } from "./ReceiptPanel";
+import { RouteStep } from "./RouteStep";
+import { SeatStep } from "./SeatStep";
+import { PrimaryButton, SlideShell } from "./SlideShell";
 
 const DIGITAL_CONFIRM_MS = 1400;
+const RECEIPT_STEP = 4;
 
+/**
+ * Passenger flow v2: one activity per slide.
+ * 01 Board taxi → 02 Route & destination → 03 Seats → 04 Tariff & payment → receipt.
+ */
 export function PassengerApp() {
   const shift = useShift();
+
+  const [step, setStep] = useState(0);
+  const [codeDraft, setCodeDraft] = useState("");
+  const [boardedCode, setBoardedCode] = useState<string | null>(null);
   const [origin, setOrigin] = useState("");
   const [destination, setDestination] = useState("");
-  const [seatId, setSeatId] = useState<SeatId | null>(null);
+  const [selected, setSelected] = useState<SeatId[]>([]);
+  const [agreedTotal, setAgreedTotal] = useState<number | null>(null);
   const [method, setMethod] = useState<PaymentMethod>("telebirr");
   const [cash, setCash] = useState<CashDraft>({
-    cashReceived: "50",
+    cashReceived: "100",
     recipientPhone: "+251900000000",
     payoutMethod: "telebirr",
   });
   const [simulateFailure, setSimulateFailure] = useState(false);
-  const [activeFareId, setActiveFareId] = useState<string | null>(null);
+  const [bookingIds, setBookingIds] = useState<string[]>([]);
 
-  // Derive valid selections instead of syncing state in effects.
+  // ---- Derived state (no effects) ----
+  const code = normalizeTaxiCode(codeDraft);
+  const codeOk = isValidTaxiCode(code);
+
   const origins = originsFor(shift.routeId);
   const originStop = origins.includes(origin) ? origin : (origins[0] ?? "");
   const destinations = destinationsFor(shift.routeId, originStop);
@@ -45,44 +63,91 @@ export function PassengerApp() {
     ? destination
     : (destinations[0] ?? "");
   const fare = findFare(shift.routeId, originStop, destinationStop);
-  const seatFree =
-    seatId !== null && shift.seats.find((s) => s.seatId === seatId)?.status === "empty";
-  const effectiveSeat = seatFree ? seatId : null;
+  const fareETB = fare?.amountETB ?? null;
   const routeLocked = shift.seats.some((s) => s.status !== "empty");
 
-  const activeFare = activeFareId ? shift.fares.find((f) => f.id === activeFareId) : undefined;
+  // Drop any selected seat that someone else has taken meanwhile.
+  const freeSeats = new Set(
+    shift.seats.filter((s) => s.status === "empty").map((s) => s.seatId),
+  );
+  const seats = selected.filter((s) => freeSeats.has(s));
+  const totalETB = (fareETB ?? 0) * seats.length;
+  // Agreement is tied to the exact total; changing seats or trip clears it.
+  const agreed = agreedTotal !== null && agreedTotal === totalETB && totalETB > 0;
 
-  // Validation for the Pay button.
   const received = parseWholeBirr(cash.cashReceived);
-  const changeDue = fare && received !== null ? received - fare.amountETB : null;
-  let blocker: string | null = null;
-  if (!fare) blocker = "Choose a supported trip";
-  else if (effectiveSeat === null) blocker = "Pick a free seat";
-  else if (method === "cash") {
-    if (changeDue === null || changeDue < 0) blocker = "Enter cash that covers the fare";
-    else if (changeDue > 0 && !isValidMockPhone(cash.recipientPhone))
-      blocker = "Enter a mock +251 number for change";
-  } else if (!shift.passengerOnline && shift.offlineBalanceETB < fare.amountETB) {
-    blocker = "Offline balance too low";
+  const changeDue = received !== null ? received - totalETB : null;
+
+  const booking = bookingIds
+    .map((id) => shift.fares.find((f) => f.id === id))
+    .filter((f) => f !== undefined);
+  const bookingChange = shift.changes.find((c) => bookingIds.includes(c.fareIntentId));
+
+  function payBlocker(): string | null {
+    if (!agreed) return "Agree to the tariff to continue";
+    if (method === "cash") {
+      if (changeDue === null || changeDue < 0) return "Enter cash that covers the fare";
+      if (changeDue > 0 && !isValidMockPhone(cash.recipientPhone))
+        return "Enter a mock +251 number for change";
+      return null;
+    }
+    if (!shift.passengerOnline && shift.offlineBalanceETB < totalETB)
+      return "Offline balance too low";
+    return null;
+  }
+
+  // What blocks leaving each step.
+  const blockers: (string | null)[] = [
+    codeOk ? null : "Enter a taxi code",
+    fare ? null : "Choose a listed trip",
+    seats.length > 0 ? null : "Select at least one seat",
+    payBlocker(),
+  ];
+
+  function goNext() {
+    if (step >= RECEIPT_STEP || blockers[step] !== null) return;
+    if (step === 0) {
+      setBoarding(code, shift.routeId);
+      setBoardedCode(code);
+    }
+    if (step === 3) return pay();
+    setStep(step + 1);
+  }
+
+  function goBack() {
+    if (step > 0 && step < RECEIPT_STEP) setStep(step - 1);
+  }
+
+  function toggleSeat(id: SeatId) {
+    setSelected((cur) => (cur.includes(id) ? cur.filter((s) => s !== id) : [...cur, id]));
   }
 
   function pay() {
-    if (blocker || !fare || effectiveSeat === null) return;
-    const intent = createFareIntent({
-      seatId: effectiveSeat,
-      originStop,
-      destinationStop,
-      amountETB: fare.amountETB,
-      paymentMethod: method,
-    });
-    setActiveFareId(intent.id);
-    setSeatId(null);
+    if (!fare) return;
+    const ordered = [...seats].sort((a, b) => a - b);
+    // One FareIntent per seat: SPEC's FareIntent.seatId is a single seat.
+    const intents = ordered.map((seatId) =>
+      createFareIntent({
+        seatId,
+        originStop,
+        destinationStop,
+        amountETB: fare.amountETB,
+        paymentMethod: method,
+      }),
+    );
+    setBookingIds(intents.map((i) => i.id));
+    setSelected([]);
+    setAgreedTotal(null);
+    setStep(RECEIPT_STEP);
 
     if (method === "cash") {
-      if (received !== null && received > fare.amountETB) {
+      // One change payout, attached to the first seat's intent. Its
+      // cashReceivedETB is the cash allocated to that seat, so SPEC's rules hold:
+      // fareAmountETB === intent.amountETB, changeDueETB = cashReceived - fare.
+      if (changeDue !== null && changeDue > 0) {
         createChangeRecord({
-          fareIntentId: intent.id,
-          cashReceivedETB: received,
+          fareIntentId: intents[0].id,
+          cashReceivedETB: fare.amountETB + changeDue,
           recipientPhone: cash.recipientPhone,
           payoutMethod: cash.payoutMethod,
         });
@@ -91,95 +156,104 @@ export function PassengerApp() {
     }
 
     if (!shift.passengerOnline) {
-      if (!payFromOfflineBalance(intent.id)) settleFare(intent.id, "failed");
+      for (const i of intents) if (!payFromOfflineBalance(i.id)) settleFare(i.id, "failed");
       return;
     }
 
     const outcome = simulateFailure ? "failed" : "paid";
-    setTimeout(() => settleFare(intent.id, outcome), DIGITAL_CONFIRM_MS);
+    setTimeout(() => intents.forEach((i) => settleFare(i.id, outcome)), DIGITAL_CONFIRM_MS);
   }
 
+  function newBooking() {
+    setBookingIds([]);
+    setStep(2);
+  }
+
+  const ctaLabels = [
+    "Next: Select Route",
+    "Next: Select Seats",
+    "Confirm & Review Tariff",
+    method === "cash"
+      ? `Pay ${formatETB(totalETB)} in Cash`
+      : `Pay ${formatETB(totalETB)} via ${methodLabel(method)}`,
+  ];
+  const stepBlocker = step < RECEIPT_STEP ? blockers[step] : null;
+
+  const footer =
+    step === RECEIPT_STEP ? (
+      <PrimaryButton onClick={newBooking}>Book more seats</PrimaryButton>
+    ) : (
+      <PrimaryButton onClick={goNext} disabled={stepBlocker !== null}>
+        {stepBlocker ?? ctaLabels[step]}
+      </PrimaryButton>
+    );
+
   return (
-    <div className="mx-auto grid max-w-6xl gap-6 px-4 py-6 lg:grid-cols-[minmax(0,440px)_1fr]">
-      <div className="space-y-4">
-        <OfflineBalanceIndicator
+    <SlideShell
+      step={step}
+      onBack={step > 0 && step < RECEIPT_STEP ? goBack : null}
+      onSwipe={(dir) => (dir === "back" ? goBack() : step < 3 ? goNext() : undefined)}
+      progressLabel={step === RECEIPT_STEP ? "Done" : undefined}
+      footer={footer}
+      slides={[
+        <BoardTaxiStep
+          key="board"
+          draft={codeDraft}
+          onDraft={setCodeDraft}
+          boardedCode={boardedCode}
+          onScanned={(c) => {
+            setCodeDraft(c);
+            setBoarding(c, shift.routeId);
+            setBoardedCode(c);
+            setStep(1);
+          }}
+        />,
+        <RouteStep
+          key="route"
+          routeId={shift.routeId}
+          routeLocked={routeLocked}
+          origins={origins}
+          destinations={destinations}
+          originStop={originStop}
+          destinationStop={destinationStop}
+          fareETB={fareETB}
+          onRoute={(r) => setBoarding(shift.taxiCode, r)}
+          onOrigin={setOrigin}
+          onDestination={setDestination}
+        />,
+        <SeatStep
+          key="seats"
+          taxiCode={shift.taxiCode}
+          fareETB={fareETB}
+          seats={shift.seats}
+          selected={seats}
+          onToggle={toggleSeat}
+        />,
+        <PayStep
+          key="pay"
+          seats={seats}
+          fareETB={fareETB}
+          totalETB={totalETB}
+          agreed={agreed}
+          onAgree={(v) => setAgreedTotal(v ? totalETB : null)}
+          method={method}
+          onMethod={setMethod}
+          cash={cash}
+          onCash={setCash}
           online={shift.passengerOnline}
-          balanceETB={shift.offlineBalanceETB}
+          offlineBalanceETB={shift.offlineBalanceETB}
           queuedCount={shift.offlineQueue.length}
-        />
-
-        {activeFare ? (
-          <ReceiptCard
-            fare={activeFare}
-            change={changeForFare(shift, activeFare.id)}
-            queuedOffline={shift.offlineQueue.includes(activeFare.id)}
-            onDone={() => setActiveFareId(null)}
-          />
-        ) : (
-          <>
-            <BoardingSelector
-              taxiCode={shift.taxiCode}
-              onBoard={(code) => setBoarding(code, shift.routeId)}
-            />
-            <RouteStopPicker
-              routeId={shift.routeId}
-              routeLocked={routeLocked}
-              originStop={originStop}
-              destinationStop={destinationStop}
-              seatId={effectiveSeat}
-              seats={shift.seats}
-              onRoute={(r) => setBoarding(shift.taxiCode, r)}
-              onOrigin={setOrigin}
-              onDestination={setDestination}
-              onSeat={setSeatId}
-            />
-            <PaymentMethodSelector
-              method={method}
-              onMethod={setMethod}
-              fareETB={fare?.amountETB ?? null}
-              cash={cash}
-              onCash={setCash}
-              online={shift.passengerOnline}
-              offlineBalanceETB={shift.offlineBalanceETB}
-              qrSeed={`${shift.taxiCode}:${shift.routeId}`}
-            />
-            <div className="sticky bottom-20 space-y-2 sm:bottom-28">
-              <button
-                type="button"
-                onClick={pay}
-                disabled={blocker !== null}
-                className="w-full rounded-2xl bg-emerald-600 py-4 text-base font-semibold text-white shadow-lg shadow-emerald-600/20 transition hover:bg-emerald-700 disabled:bg-slate-300 disabled:shadow-none"
-              >
-                {blocker ??
-                  (method === "cash"
-                    ? `Pay ${formatETB(fare!.amountETB)} in cash`
-                    : `Pay ${formatETB(fare!.amountETB)} with ${methodLabel(method)}`)}
-              </button>
-              {method !== "cash" && shift.passengerOnline && (
-                <label className="flex items-center justify-center gap-2 text-xs text-slate-500">
-                  <input
-                    type="checkbox"
-                    checked={simulateFailure}
-                    onChange={(e) => setSimulateFailure(e.target.checked)}
-                  />
-                  Simulate a declined payment
-                </label>
-              )}
-            </div>
-          </>
-        )}
-      </div>
-
-      <aside className="hidden space-y-4 lg:block">
-        <div className="rounded-2xl border border-slate-200 bg-slate-50 p-5 text-sm text-slate-600">
-          <h2 className="mb-2 font-semibold text-slate-950">Demo tip</h2>
-          <p>
-            Open <span className="font-mono">/weyala</span> in a second window. Fares you pay here
-            land on the Weyala&apos;s seat manifest, and cash fares wait there to be accepted.
-          </p>
-        </div>
-        <MockNotice />
-      </aside>
-    </div>
+          qrSeed={`${shift.taxiCode}:${shift.routeId}`}
+          simulateFailure={simulateFailure}
+          onSimulateFailure={setSimulateFailure}
+        />,
+        <ReceiptPanel
+          key="receipt"
+          fares={booking}
+          change={bookingChange}
+          queuedIds={shift.offlineQueue}
+        />,
+      ]}
+    />
   );
 }

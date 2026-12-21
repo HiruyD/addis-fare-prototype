@@ -1,4 +1,4 @@
-# CLAUDE.md — UI prototype (`feat/ui-prototype`)
+# CLAUDE.md — UI prototype (`feat/ui-prototype`, `feat/ui-slide-v2`)
 
 Read `AGENTS.md` and `SPEC.md` first. This file covers the **UI** layer only.
 Backend/API/ledger work belongs on `feat/ledger-sim`.
@@ -30,13 +30,17 @@ components/
   ShiftSummaryBar.tsx   Live digital/cash totals, pending change, pending fares
   MockNotice.tsx        "No money moves" disclaimer
   ui.tsx                Card, PAYMENT_METHODS, SEAT_STYLES, MockQR (shared primitives)
-  passenger/
-    PassengerApp.tsx          Orchestrates the flow and Pay validation
-    BoardingSelector.tsx      Taxi code input, simulated QR scan, recent codes
-    RouteStopPicker.tsx       Route, From/To stops, seat grid, ETB tariff preview
-    PaymentMethodSelector.tsx Telebirr / CBE Birr / Bank QR / Cash + change receipt preview
+  passenger/                  v2 slide flow: one activity per slide
+    PassengerApp.tsx          Orchestrator: step state, per-step gates, pay()
+    SlideShell.tsx            Phone frame: blue app bar, progress, slider, CTA
+                              (+ PrimaryButton, Panel, STEPS)
+    BoardTaxiStep.tsx         01 Simulated QR viewfinder + taxi code input
+    RouteStep.tsx             02 Route chip, map, stop timeline, From/To, per-seat tariff
+    RouteMap.tsx              Schematic SVG map (no tiles, no map API)
+    SeatStep.tsx              03 Full-screen multi-select seat map (14 seats)
+    PayStep.tsx               04 Review, tariff agreement, methods, cash change
     OfflineBalanceIndicator.tsx  Online/offline toggle, offline balance, queued fares
-    ReceiptCard.tsx           Live receipt bound to FareIntent + CashChangeRecord status
+    ReceiptPanel.tsx          Live receipt for a booking (one FareIntent per seat)
   weyala/
     WeyalaApp.tsx       Header, voice toggle, manifest, undo, recent fares
     SeatManifest.tsx    14-seat grid (driver + 2, then 4 rows of 3); tap actions
@@ -74,6 +78,25 @@ Change records start `pending`; `markChangeSent` only works once the cash fare
 is `paid`. When `feat/ledger-sim` lands API handlers, swap the action bodies for
 `fetch` calls; component code should not need to change.
 
+## Passenger slide flow (v2)
+
+Visual target: the blue-and-white 4-step mockup. Rules:
+
+- **One activity per slide.** `SlideShell` translates a flex row by
+  `step * 100%`; off-screen slides are `inert` + `aria-hidden`. Back arrow in
+  the app bar, swipe left/right on touch, one primary CTA in the footer.
+- **Gates, not free navigation.** `PassengerApp` computes `blockers[step]`; the
+  CTA shows the blocker text while disabled (e.g. "Select at least one seat").
+- **Seats follow SPEC, not the mockup:** 14 seats (`SeatId` 1–14). Rows are
+  Driver + 1–2, 3–5, 6–8, 9–11, 12–14, with column 4 as the aisle.
+- **Multi-seat = one `FareIntent` per seat** (same trip, method and amount).
+  For cash, a single `CashChangeRecord` is attached to the first seat's intent
+  with `cashReceivedETB = fareAmountETB + changeDue`, so the SPEC formula holds.
+- **"Mobile Banking" is the label for `bank_qr`.** No new payment enum values.
+- **Tariff agreement** is bound to the exact total (`agreedTotal === totalETB`)
+  and never calls the fixture fares "official".
+- The shift summary bar is hidden on `/passenger` (crew view only).
+
 ## Next.js 16 conventions in this repo
 
 - `cacheComponents` is on. **Do not call `Date.now()`, `new Date()`,
@@ -93,7 +116,8 @@ is `paid`. When `feat/ledger-sim` lands API handlers, swap the action bodies for
 - One component per file, named export, PascalCase file name. Hooks are `useX.ts`.
 - Tailwind v4 utility classes only; write class names literally (no string
   building like `text-${color}-500`, Tailwind won't see them).
-- Palette: emerald = paid digital / primary action, sky = paid cash,
+- Palette: blue-700/800 = brand and primary actions (app bar, CTAs, selected
+  seats); in the Weyala manifest emerald = paid digital, sky = paid cash;
   amber = pending / offline, rose = errors, slate = neutral. Use `SEAT_STYLES`
   and `PAYMENT_METHODS` from `components/ui.tsx` instead of re-picking colors.
 - Show Amharic labels alongside English where a Weyala would see them
