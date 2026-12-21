@@ -10,7 +10,9 @@ The minibus crew member who collects fares and manages seats is the **Redat (ረ
 
 - JSON keys use the exact camelCase spelling below. Each listed field is required; do not omit it.
 - IDs (`id`, `fareIntentId`, `taxiCode`, `routeId`) and stop names are strings. Treat IDs as opaque; match route IDs and stop names to `data/mock-routes.json` exactly.
-- ETB fields are JSON numbers representing **whole birr** (nonnegative integers); no currency symbols, decimal strings, or floating point amounts. `amountETB` and `fareAmountETB` must be positive; `cashReceivedETB >= fareAmountETB`; `changeDueETB = cashReceivedETB - fareAmountETB`.
+- ETB fields are JSON numbers representing **whole birr** (integers); no currency symbols, decimal strings, or floating point amounts. All ETB fields are nonnegative except `amountDeltaETB`, which is signed. `amountETB` and `fareAmountETB` must be positive; `cashReceivedETB >= fareAmountETB`; `changeDueETB = cashReceivedETB - fareAmountETB`.
+- Stops are identified by their **stop name** exactly as in `data/mock-routes.json` (e.g. `"Edna Mall"`). `originStop`, `destinationStop`, `fromStopId` and `toStopId` all hold stop names.
+- **Distances are internal.** Kilometres are never part of a wire record and are never shown in the UI; see *Routes and provisional tariff* below.
 - `seatId` is a JSON integer from **1 through 15**, inclusive. A taxi has 15 passenger seats, laid out as: driver + seats 1–2 in the front row; rows of three (3–5, 6–8, 9–11); and a back row of four (12–15). The Passenger seat picker and the Redat (ረዳት) manifest render these same IDs in that layout.
 - `createdAt` is a UTC ISO 8601 timestamp string, e.g. `"2026-12-21T12:00:00.000Z"`.
 - `destinationStop` on `SeatState` is `null` when the seat is empty; otherwise it is a stop name from the selected route. JSON `null` is explicit, not an omitted key.
@@ -31,6 +33,18 @@ interface FareIntent {
   seatId: SeatId;
   paymentMethod: "telebirr" | "cbe_birr" | "bank_qr" | "cash";
   status: "pending" | "paid" | "failed";
+  createdAt: string;
+  adjustments: FareAdjustment[]; // always present; [] when none
+}
+
+interface FareAdjustment {
+  id: string;
+  type: "extension" | "early_dropoff_refund";
+  fromStopId: string;     // destination before this change
+  toStopId: string;       // new (farther) destination, or the earlier stop actually used
+  amountDeltaETB: number; // extension: >= 0 extra paid; early drop-off: <= 0 refund
+  method: "telebirr" | "cbe_birr" | "bank_qr" | "cash";
+  status: "pending_redat" | "settled";
   createdAt: string;
 }
 
@@ -54,16 +68,40 @@ interface SeatState {
 
 `FareIntent` begins as `pending` and may settle to `paid` or `failed` in the mock ledger. For cash, `paid` means the Redat accepted the cash. `CashChangeRecord` tracks the *separate simulated change payout*: `pending` until marked `sent`. A seat is `pending` while payment is unresolved, `paid_digital` after a successful digital method, `paid_cash` after cash acceptance, and `empty` when unoccupied or reset. A failed fare does not mark the seat as paid. A `CashChangeRecord` belongs to a cash `FareIntent` and uses the same amount in `fareAmountETB` as that intent's `amountETB`. The UI must not present mock `sent` as a real transfer.
 
-## Mock Addis routes and tariffs
+### Mid-trip adjustments
 
-The machine-readable fixture is [`data/mock-routes.json`](data/mock-routes.json). Its records have `routeId`, ordered `stops`, and `fares` entries with `originStop`, `destinationStop`, and `amountETB`. These are **illustrative prototype tariffs**, not official fares. Only the listed origin/destination pairs are supported; no automatic reverse fares.
+A paid `FareIntent` is **immutable**: `originStop`, `destinationStop`, `amountETB` and `paymentMethod` never change. Mid-trip changes are appended to its `adjustments` array, oldest first. The passenger's current destination is the last adjustment's `toStopId` (or `destinationStop` if there are none), and "paid so far" is `amountETB` plus every settled extension's `amountDeltaETB`.
 
-| `routeId` | `originStop` | `destinationStop` | `amountETB` |
-| --- | --- | --- | ---: |
-| `bole-medhanialem-megenagna` | Bole Medhanialem | Megenagna | 20 |
-| `piassa-mexico-saris` | Piassa | Mexico | 18 |
-| `piassa-mexico-saris` | Mexico | Saris | 22 |
-| `piassa-mexico-saris` | Piassa | Saris | 40 |
+- **Extension:** the passenger picks a farther stop. `amountDeltaETB = fare(originStop → toStopId) − paidSoFar` (never negative). A digital payment (Telebirr, CBE Birr, `bank_qr` / Mobile Banking) is `settled` once the simulated provider confirms. Cash is `pending_redat` until the Redat accepts it. A delta of `0` is recorded as `settled`.
+- **Early drop-off:** the passenger picks the earlier stop they get off at. `amountDeltaETB = fare(originStop → toStopId) − paidSoFar` (`≤ 0`). `0` (same tariff band) is `settled` immediately. A refund is `pending_redat` until the Redat pays it as cash from the drawer (`method: "cash"`) or approves a simulated digital reversal to the original method. Settling a refund frees the seat.
+- Only one adjustment may be `pending_redat` at a time, and none may be added after an early drop-off.
+- If the new trip has no provisional rate (see the gap below), the change is blocked.
+- Gross takings = paid fares + settled extensions. Settled refunds are reported **separately**, never netted into gross fares.
+- `SeatState.destinationStop` follows the current destination.
+
+## Routes and provisional tariff
+
+The fixture [`data/mock-routes.json`](data/mock-routes.json) lists routes as `routeId` + ordered `stops` (stop names only). Any **forward** trip, from a stop to a later stop on the same route, can be booked. There are no reverse trips.
+
+| `routeId` | `stops` (in order) |
+| --- | --- |
+| `bole-medhanialem-megenagna` | Bole Medhanialem · Edna Mall · Atlas · Urael · Hayahulet · Megenagna |
+| `bole-medhanialem-mexico` | Bole Medhanialem · Edna Mall · Atlas · Urael · Stadium · Mexico |
+| `piassa-mexico-saris` | Piassa · Mexico · Saris |
+
+Fares come from [`lib/tariff.ts`](lib/tariff.ts) (`quoteTrip(routeId, originStop, destinationStop)`). It resolves the stop pair to an **internal, illustrative** distance (not surveyed) and verifies it against the **provisional** brackets below. These are illustrative prototype tariffs pending a live tariff service, not official fares. Kilometres stay inside `lib/tariff.ts`: they are not in the fixture, not in any wire record, and never shown to passengers or the Redat.
+
+| Internal distance | `amountETB` |
+| --- | ---: |
+| ≤ 2.5 km | 10 |
+| ≤ 5 km | 20 |
+| ≤ 10 km | 35 |
+| 10.1–15.0 km | **no rate: checkout and trip changes are blocked** with a notice until an API rate exists |
+| 15.1–17.5 km | 50 |
+| 17.6–20 km | 55 |
+| > 20 km | out of range (blocked) |
+
+The prototype data deliberately puts Piassa → Saris in the unquoted gap so the block is visible.
 
 ## Example JSON
 
@@ -75,18 +113,30 @@ The machine-readable fixture is [`data/mock-routes.json`](data/mock-routes.json)
     "routeId": "bole-medhanialem-megenagna",
     "originStop": "Bole Medhanialem",
     "destinationStop": "Megenagna",
-    "amountETB": 20,
+    "amountETB": 35,
     "seatId": 4,
     "paymentMethod": "cash",
     "status": "paid",
-    "createdAt": "2026-12-21T12:00:00.000Z"
+    "createdAt": "2026-12-21T12:00:00.000Z",
+    "adjustments": [
+      {
+        "id": "adj_demo_001",
+        "type": "early_dropoff_refund",
+        "fromStopId": "Megenagna",
+        "toStopId": "Urael",
+        "amountDeltaETB": -15,
+        "method": "cash",
+        "status": "pending_redat",
+        "createdAt": "2026-12-21T12:20:00.000Z"
+      }
+    ]
   },
   "cashChangeRecord": {
     "id": "change_demo_001",
     "fareIntentId": "fare_demo_001",
     "cashReceivedETB": 50,
-    "fareAmountETB": 20,
-    "changeDueETB": 30,
+    "fareAmountETB": 35,
+    "changeDueETB": 15,
     "recipientPhone": "+251900000000",
     "payoutMethod": "telebirr",
     "status": "pending"
@@ -94,7 +144,7 @@ The machine-readable fixture is [`data/mock-routes.json`](data/mock-routes.json)
   "seatState": {
     "seatId": 4,
     "status": "paid_cash",
-    "destinationStop": "Megenagna"
+    "destinationStop": "Urael"
   }
 }
 ```

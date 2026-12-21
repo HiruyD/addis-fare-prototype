@@ -4,11 +4,14 @@ import { useState } from "react";
 import { MockNotice } from "@/components/MockNotice";
 import type { PayoutMethod, SeatId } from "@/lib/contracts";
 import { isValidMockPhone, parseWholeBirr } from "@/lib/format";
-import { getRoute } from "@/lib/routes";
+import { pendingAdjustment } from "@/lib/adjustments";
+import { destinationsFor, originsFor } from "@/lib/routes";
+import { quoteTrip } from "@/lib/tariff";
 import {
   createChangeRecord,
   createFareIntent,
   markChangeSent,
+  settleAdjustment,
   settleFare,
   useShift,
 } from "@/lib/shift-store";
@@ -66,6 +69,8 @@ export function ChangeDrawer({
         </div>
 
         <div className="flex-1 space-y-6 overflow-y-auto px-5 py-4">
+          <TripChanges />
+
           {pendingCash.length > 0 && (
             <section>
               <h3 className="mb-2 text-xs font-semibold uppercase tracking-widest text-slate-500">
@@ -177,24 +182,31 @@ export function ChangeDrawer({
 function WalkInForm({ initialSeat }: { initialSeat: SeatId | null }) {
   const shift = useShift();
   const t = useT();
-  const fares = getRoute(shift.routeId)?.fares ?? [];
+  const origins = originsFor(shift.routeId);
   const emptySeats = shift.seats.filter((s) => s.status === "empty").map((s) => s.seatId);
 
   const [seat, setSeat] = useState<SeatId | null>(initialSeat);
-  const [fareIdx, setFareIdx] = useState(0);
+  const [fromStop, setFromStop] = useState("");
+  const [toStop, setToStop] = useState("");
   const [cashReceived, setCashReceived] = useState("50");
   const [phone, setPhone] = useState("+251900000000");
   const [payout, setPayout] = useState<PayoutMethod>("telebirr");
   const [done, setDone] = useState<{ seat: SeatId; amountETB: number } | null>(null);
 
   const seatId = seat !== null && emptySeats.includes(seat) ? seat : (emptySeats[0] ?? null);
-  const trip = fares[fareIdx] ?? fares[0];
+  // Derive valid stops (no effects); fare comes from the internal stop-pair tariff.
+  const origin = origins.includes(fromStop) ? fromStop : (origins[0] ?? "");
+  const dests = destinationsFor(shift.routeId, origin);
+  const dest = dests.includes(toStop) ? toStop : (dests[0] ?? "");
+  const quote = quoteTrip(shift.routeId, origin, dest);
+  const trip = quote.status === "quoted" ? { originStop: origin, destinationStop: dest, amountETB: quote.amountETB } : null;
   const received = parseWholeBirr(cashReceived);
   const changeDue = trip && received !== null ? received - trip.amountETB : null;
 
   let blocker: string | null = null;
   if (seatId === null) blocker = t.drawer.noEmpty;
-  else if (!trip) blocker = t.drawer.noTrips;
+  else if (quote.status === "unknown_trip") blocker = t.drawer.noTrips;
+  else if (!trip) blocker = t.cta.rateNeeded;
   else if (changeDue === null || changeDue < 0) blocker = t.drawer.cashMustCover;
   else if (changeDue > 0 && !isValidMockPhone(phone)) blocker = t.drawer.enterPhone;
 
@@ -241,22 +253,48 @@ function WalkInForm({ initialSeat }: { initialSeat: SeatId | null }) {
               ))}
             </select>
           </label>
-          <label className="min-w-0 text-xs font-medium text-slate-600">
+          <div className="min-w-0 text-xs font-medium text-slate-600">
             {t.drawer.trip}
+            <p className="mt-1 rounded-lg bg-white px-2 py-2 text-sm font-semibold tabular-nums text-slate-900">
+              {trip ? t.common.money(trip.amountETB) : t.trip.noRate}
+            </p>
+          </div>
+        </div>
+        <div className="grid grid-cols-2 gap-2">
+          <label className="min-w-0 text-xs font-medium text-slate-600">
+            {t.route.from}
             <select
-              value={fareIdx}
-              onChange={(e) => setFareIdx(Number(e.target.value))}
+              value={origin}
+              onChange={(e) => setFromStop(e.target.value)}
               className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-2 py-2 text-sm"
             >
-              {fares.map((f, i) => (
-                <option key={`${f.originStop}-${f.destinationStop}`} value={i}>
-                  {t.common.trip(t.common.stop(f.originStop), t.common.stop(f.destinationStop))} (
-                  {t.common.money(f.amountETB)})
+              {origins.map((o) => (
+                <option key={o} value={o}>
+                  {t.common.stop(o)}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="min-w-0 text-xs font-medium text-slate-600">
+            {t.route.to}
+            <select
+              value={dest}
+              onChange={(e) => setToStop(e.target.value)}
+              className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-2 py-2 text-sm"
+            >
+              {dests.map((d) => (
+                <option key={d} value={d}>
+                  {t.common.stop(d)}
                 </option>
               ))}
             </select>
           </label>
         </div>
+        {quote.status === "needs_api_rate" && (
+          <p role="status" className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+            {t.route.needsApiRateNotice}
+          </p>
+        )}
         <div className="grid grid-cols-2 gap-2">
           <label className="text-xs font-medium text-slate-600">
             {t.drawer.cashReceived}
@@ -312,6 +350,83 @@ function WalkInForm({ initialSeat }: { initialSeat: SeatId | null }) {
           </p>
         )}
       </div>
+    </section>
+  );
+}
+
+/**
+ * Pending extensions / early-drop-off refunds for the Redat to settle.
+ * Refunds are logged separately from gross fares; settling one frees the seat.
+ */
+function TripChanges() {
+  const shift = useShift();
+  const t = useT();
+  const items = shift.fares.flatMap((f) => {
+    const a = pendingAdjustment(f);
+    return a ? [{ fare: f, a }] : [];
+  });
+  if (items.length === 0) return null;
+  return (
+    <section>
+      <h3 className="mb-2 text-xs font-semibold uppercase tracking-widest text-slate-500">{t.review.title}</h3>
+      <ul className="space-y-2">
+        {items.map(({ fare, a }) => {
+          const m = t.common.money(Math.abs(a.amountDeltaETB));
+          const from = t.common.stop(a.fromStopId);
+          const to = t.common.stop(a.toStopId);
+          const isExt = a.type === "extension";
+          return (
+            <li
+              key={a.id}
+              className={`space-y-2 rounded-xl border px-3 py-2 ${isExt ? "border-violet-200 bg-violet-50" : "border-rose-200 bg-rose-50"}`}
+            >
+              <div className="text-sm">
+                <p className="font-semibold text-slate-950">
+                  {isExt ? t.review.badgeExtension(m) : t.review.badgeRefund(m)}
+                </p>
+                <p className="text-xs text-slate-600">
+                  {isExt ? t.review.extensionRow(fare.seatId, from, to) : t.review.refundRow(fare.seatId, to, from)}
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {isExt ? (
+                  <button
+                    type="button"
+                    onClick={() => settleAdjustment(fare.id, a.id)}
+                    className="rounded-lg bg-slate-950 px-3 py-1.5 text-xs font-semibold text-white"
+                  >
+                    {t.review.acceptCash(m)}
+                  </button>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => settleAdjustment(fare.id, a.id, { refundMethod: "cash" })}
+                      className={`rounded-lg px-3 py-1.5 text-xs font-semibold ${
+                        a.method === "cash" ? "bg-slate-950 text-white" : "border border-slate-300 bg-white text-slate-800"
+                      }`}
+                    >
+                      {t.review.refundCash(m)}
+                    </button>
+                    {fare.paymentMethod !== "cash" && (
+                      <button
+                        type="button"
+                        onClick={() => settleAdjustment(fare.id, a.id, { refundMethod: fare.paymentMethod })}
+                        className={`rounded-lg px-3 py-1.5 text-xs font-semibold ${
+                          a.method !== "cash" ? "bg-slate-950 text-white" : "border border-slate-300 bg-white text-slate-800"
+                        }`}
+                      >
+                        {t.review.refundDigital(m, t.method[fare.paymentMethod].label)}
+                      </button>
+                    )}
+                  </>
+                )}
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+      <p className="mt-2 text-[11px] text-slate-500">{t.review.note}</p>
     </section>
   );
 }

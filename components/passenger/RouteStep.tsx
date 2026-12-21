@@ -1,6 +1,7 @@
 "use client";
 
 import { ROUTES, getRoute } from "@/lib/routes";
+import type { TripQuote } from "@/lib/tariff";
 import { useT } from "@/lib/useI18n";
 import { RouteMap } from "./RouteMap";
 import { Panel } from "./SlideShell";
@@ -14,6 +15,7 @@ export function RouteStep({
   originStop,
   destinationStop,
   fareETB,
+  quote,
   onRoute,
   onOrigin,
   onDestination,
@@ -25,6 +27,7 @@ export function RouteStep({
   originStop: string;
   destinationStop: string;
   fareETB: number | null;
+  quote: TripQuote;
   onRoute: (id: string) => void;
   onOrigin: (s: string) => void;
   onDestination: (s: string) => void;
@@ -79,9 +82,20 @@ export function RouteStep({
             {t.route.baseTariff}
           </span>
           <span className="text-sm font-semibold tabular-nums text-blue-950">
-            {fareETB !== null ? t.route.perSeat(t.common.money(fareETB)) : t.route.notListed}
+            {fareETB !== null
+              ? t.route.perSeat(t.common.money(fareETB))
+              : quote.status === "needs_api_rate"
+                ? t.route.needsApiRate
+                : quote.status === "out_of_range"
+                  ? t.route.outOfRange
+                  : t.route.notListed}
           </span>
         </div>
+        {quote.status === "needs_api_rate" && (
+          <p role="status" className="mt-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+            {t.route.needsApiRateNotice}
+          </p>
+        )}
         <p className="mt-1.5 text-[11px] text-slate-400">{t.route.tariffNote}</p>
       </Panel>
 

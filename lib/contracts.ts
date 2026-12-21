@@ -6,6 +6,30 @@ export type FareStatus = "pending" | "paid" | "failed";
 export type PayoutMethod = "telebirr" | "wallet";
 export type ChangeStatus = "sent" | "pending";
 export type SeatStatus = "empty" | "paid_digital" | "paid_cash" | "pending";
+export type AdjustmentType = "extension" | "early_dropoff_refund";
+export type AdjustmentStatus = "pending_redat" | "settled";
+
+/**
+ * A mid-trip change to a paid fare. Appended to `FareIntent.adjustments`;
+ * the fare's own fields never change after creation.
+ *
+ * - `extension`: `fromStopId` = destination before the change, `toStopId` =
+ *   the farther stop; `amountDeltaETB` >= 0 is what the passenger pays extra.
+ * - `early_dropoff_refund`: `toStopId` = the earlier stop where the passenger
+ *   actually got off; `amountDeltaETB` <= 0 is the refund (0 = same band).
+ *
+ * Stop IDs are the stop names from `data/mock-routes.json`.
+ */
+export interface FareAdjustment {
+  id: string;
+  type: AdjustmentType;
+  fromStopId: string;
+  toStopId: string;
+  amountDeltaETB: number;
+  method: PaymentMethod;
+  status: AdjustmentStatus;
+  createdAt: string;
+}
 
 export interface FareIntent {
   id: string;
@@ -18,6 +42,8 @@ export interface FareIntent {
   paymentMethod: PaymentMethod;
   status: FareStatus;
   createdAt: string;
+  /** Mid-trip changes, oldest first. Always present; `[]` when none. */
+  adjustments: FareAdjustment[];
 }
 
 export interface CashChangeRecord {
