@@ -1,7 +1,24 @@
 @import "tailwindcss";
 
-body {
-  font-family: Arial, Helvetica, "Noto Sans Ethiopic", "Nyala", sans-serif;
+/*
+ * Latin glyphs come from the system UI font; Ethiopic (Ge'ez) glyphs fall
+ * through to the self-hosted Noto Sans Ethiopic (unicode-range scoped, so it
+ * only downloads when Amharic text is on screen), then common OS fonts.
+ */
+@theme {
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Arial,
+    "Noto Sans Ethiopic Variable", "Noto Sans Ethiopic", "Nyala", "Abyssinica SIL",
+    "Kefa", sans-serif;
+}
+
+/* Ethiopic script needs a little more line height to stay legible. */
+:lang(am) {
+  line-height: 1.6;
+}
+
+/* …but keep form controls at a uniform height in both languages. */
+:lang(am) :is(input, select, button) {
+  line-height: 1.25;
 }
 
 /* Soundbox banner entrance (used via animate-[soundbox_...]). */

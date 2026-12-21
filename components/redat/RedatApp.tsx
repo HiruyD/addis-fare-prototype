@@ -2,8 +2,7 @@
 
 import { useState } from "react";
 import type { FareIntent, SeatId, SeatState } from "@/lib/contracts";
-import { formatETB } from "@/lib/format";
-import { getRoute, routeLabel } from "@/lib/routes";
+import { getRoute, SEAT_IDS } from "@/lib/routes";
 import {
   computeTotals,
   fareForSeat,
@@ -13,6 +12,7 @@ import {
   useShift,
   weraj,
 } from "@/lib/shift-store";
+import { useLang, useT } from "@/lib/useI18n";
 import { ChangeDrawer } from "./ChangeDrawer";
 import { SeatManifest, type SeatAction } from "./SeatManifest";
 import { SoundboxBanner } from "./SoundboxBanner";
@@ -20,18 +20,33 @@ import {
   fareAnnouncement,
   useFareVoice,
   useSpeechSupport,
+  VOICE_FOR,
   type VoiceLang,
 } from "./useFareVoice";
 
-export function WeyalaApp() {
+const SAMPLE_FARE = {
+  fareIntentId: "sample",
+  seatId: 4,
+  amountETB: 20,
+  paymentMethod: "telebirr",
+  destinationStop: "Megenagna",
+  at: 0,
+} as const;
+
+/** Redat (ረዳት) crew view: manifest, alerts, drop-offs and cash change. */
+export function RedatApp() {
   const shift = useShift();
+  const t = useT();
+  const lang = useLang();
   const totals = computeTotals(shift);
   const route = getRoute(shift.routeId);
 
   const [voiceOn, setVoiceOn] = useState(false);
-  const [lang, setLang] = useState<VoiceLang>("am-ET");
+  // Voice follows the UI language unless the Redat picks one explicitly.
+  const [voiceOverride, setVoiceOverride] = useState<VoiceLang | null>(null);
+  const voiceLang = voiceOverride ?? VOICE_FOR[lang];
   const support = useSpeechSupport();
-  const testVoice = useFareVoice(shift.lastLanded, voiceOn, lang);
+  const testVoice = useFareVoice(shift.lastLanded, voiceOn, voiceLang);
 
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [drawerSeat, setDrawerSeat] = useState<SeatId | null>(null);
@@ -43,6 +58,10 @@ export function WeyalaApp() {
     if (f && s.status !== "empty") fareBySeat.set(s.seatId, f);
   }
   const occupied = shift.seats.filter((s) => s.status !== "empty").length;
+  const pendingCash = shift.fares.filter(
+    (f) => f.paymentMethod === "cash" && f.status === "pending",
+  ).length;
+  const badge = totals.pendingChangeCount + pendingCash;
 
   function onAction(a: SeatAction) {
     if (a.kind === "weraj") {
@@ -57,68 +76,59 @@ export function WeyalaApp() {
   }
 
   return (
-    <div className="mx-auto max-w-6xl space-y-4 px-4 py-6">
+    <div className="mx-auto max-w-6xl space-y-4 px-3 py-6 sm:px-4">
       <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-widest text-emerald-700">
-            Weyala · ወያላ
+        <div className="min-w-0">
+          <p className="text-xs font-semibold uppercase tracking-widest text-blue-700">
+            {t.common.redat}
           </p>
-          <h1 className="text-2xl font-semibold tracking-tight text-slate-950">
+          <h1 className="flex flex-wrap items-baseline gap-x-2 text-2xl font-semibold tracking-tight text-slate-950">
             <span className="font-mono">{shift.taxiCode}</span>
-            <span className="ml-2 text-base font-normal text-slate-500">
-              {route ? routeLabel(route) : shift.routeId}
+            <span className="text-base font-normal text-slate-500">
+              {route ? route.stops.map(t.common.stop).join(" → ") : shift.routeId}
             </span>
           </h1>
           <p className="text-sm text-slate-500">
-            {occupied}/14 seats occupied · {totals.pendingFaresCount} awaiting payment
+            {t.redat.occupied(occupied, SEAT_IDS.length, totals.pendingFaresCount)}
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2">
+          <div className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2">
             <button
               type="button"
               role="switch"
               aria-checked={voiceOn}
+              aria-label={t.redat.voiceAlerts}
               onClick={() => setVoiceOn(!voiceOn)}
               disabled={support === "none"}
-              className={`relative h-6 w-11 rounded-full transition disabled:opacity-40 ${
-                voiceOn ? "bg-emerald-600" : "bg-slate-300"
+              className={`relative h-6 w-11 shrink-0 rounded-full transition disabled:opacity-40 ${
+                voiceOn ? "bg-blue-700" : "bg-slate-300"
               }`}
             >
-              <span className="sr-only">Voice alerts</span>
               <span
                 className={`absolute top-0.5 size-5 rounded-full bg-white shadow transition-all ${
                   voiceOn ? "left-5.5" : "left-0.5"
                 }`}
               />
             </button>
-            <span className="text-sm font-medium text-slate-800">Voice alerts</span>
+            <span className="text-sm font-medium text-slate-800">{t.redat.voiceAlerts}</span>
             <select
-              aria-label="Voice language"
-              value={lang}
-              onChange={(e) => setLang(e.target.value as VoiceLang)}
+              aria-label={t.redat.voiceLang}
+              value={voiceLang}
+              onChange={(e) => setVoiceOverride(e.target.value as VoiceLang)}
               className="rounded-md border border-slate-200 bg-white px-1.5 py-1 text-xs"
             >
-              <option value="am-ET">አማርኛ</option>
-              <option value="en-US">English</option>
+              <option value="am-ET">{t.redat.amharic}</option>
+              <option value="en-US">{t.redat.english}</option>
             </select>
             <button
               type="button"
               disabled={support === "none"}
-              onClick={() =>
-                testVoice({
-                  fareIntentId: "test",
-                  seatId: 4,
-                  amountETB: 20,
-                  paymentMethod: "telebirr",
-                  destinationStop: "Megenagna",
-                  at: 0,
-                })
-              }
-              className="text-xs font-medium text-emerald-700 disabled:opacity-40"
+              onClick={() => testVoice(SAMPLE_FARE)}
+              className="text-xs font-medium text-blue-700 disabled:opacity-40"
             >
-              Test
+              {t.redat.test}
             </button>
           </div>
           <button
@@ -129,49 +139,33 @@ export function WeyalaApp() {
             }}
             className="relative rounded-xl bg-slate-950 px-4 py-2.5 text-sm font-semibold text-white"
           >
-            Cash &amp; change
-            {totals.pendingChangeCount + pendingCashCount(shift.fares) > 0 && (
+            {t.redat.cashChange}
+            {badge > 0 && (
               <span className="absolute -right-1.5 -top-1.5 grid size-5 place-items-center rounded-full bg-amber-500 text-[11px]">
-                {totals.pendingChangeCount + pendingCashCount(shift.fares)}
+                {badge}
               </span>
             )}
           </button>
         </div>
       </div>
 
-      {support !== "amharic" && voiceOn && lang === "am-ET" && (
+      {support !== "amharic" && support !== "none" && voiceOn && voiceLang === "am-ET" && (
         <p className="text-xs text-slate-500">
-          No Amharic voice is installed in this browser, so it will read the Amharic text with its
-          default voice. Preview: “{fareAnnouncement(
-            {
-              fareIntentId: "x",
-              seatId: 4,
-              amountETB: 20,
-              paymentMethod: "telebirr",
-              destinationStop: "Megenagna",
-              at: 0,
-            },
-            "am-ET",
-          )}”
+          {t.redat.noAmharicVoice} “{fareAnnouncement(SAMPLE_FARE, "am-ET")}”
         </p>
       )}
-      {support === "none" && (
-        <p className="text-xs text-slate-500">
-          This browser has no Web Speech support; the visual soundbox still works.
-        </p>
-      )}
+      {support === "none" && <p className="text-xs text-slate-500">{t.redat.noSpeech}</p>}
 
       <SoundboxBanner landed={shift.lastLanded} />
 
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,520px)_1fr]">
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,560px)_1fr]">
         <SeatManifest seats={shift.seats} fareBySeat={fareBySeat} onAction={onAction} />
 
         <div className="space-y-4">
           {undo && (
-            <div className="flex items-center justify-between rounded-xl bg-slate-950 px-4 py-3 text-sm text-white">
-              <span>
-                Weraj · seat {undo.seatId} is free
-                {undo.destinationStop ? ` (${undo.destinationStop})` : ""}
+            <div className="flex items-center justify-between gap-3 rounded-xl bg-slate-950 px-4 py-3 text-sm text-white">
+              <span className="min-w-0">
+                {t.redat.dropped(undo.seatId, undo.destinationStop ? t.common.stop(undo.destinationStop) : null)}
               </span>
               <button
                 type="button"
@@ -179,27 +173,19 @@ export function WeyalaApp() {
                   restoreSeat(undo);
                   setUndo(null);
                 }}
-                className="font-semibold text-emerald-300"
+                className="shrink-0 font-semibold text-sky-300"
               >
-                Undo
+                {t.redat.undo}
               </button>
             </div>
           )}
 
           <section className="rounded-2xl border border-slate-200 bg-white p-4">
-            <h2 className="mb-2 text-sm font-semibold text-slate-950">How to use</h2>
-            <ul className="space-y-1.5 text-sm text-slate-600">
-              <li>
-                <b className="text-slate-800">Tap a paid seat</b> when the passenger gets off
-                (Weraj · ወራጅ) to free it.
-              </li>
-              <li>
-                <b className="text-slate-800">Tap a yellow cash seat</b> to accept the cash; then
-                send their change from Cash &amp; change.
-              </li>
-              <li>
-                <b className="text-slate-800">Tap an empty seat</b> to record a walk-in cash fare.
-              </li>
+            <h2 className="mb-2 text-sm font-semibold text-slate-950">{t.redat.howTitle}</h2>
+            <ul className="list-disc space-y-1.5 pl-4 text-sm text-slate-600">
+              {t.redat.how.map((line) => (
+                <li key={line}>{line}</li>
+              ))}
             </ul>
           </section>
 
@@ -208,49 +194,42 @@ export function WeyalaApp() {
           <button
             type="button"
             onClick={() => {
-              if (window.confirm("Clear all seats and shift totals in this mock?")) {
+              if (window.confirm(t.redat.resetConfirm)) {
                 resetShift();
                 setUndo(null);
               }
             }}
             className="text-xs font-medium text-slate-500 underline-offset-2 hover:underline"
           >
-            Reset mock shift
+            {t.redat.reset}
           </button>
         </div>
       </div>
 
-      <ChangeDrawer
-        open={drawerOpen}
-        onClose={() => setDrawerOpen(false)}
-        initialSeat={drawerSeat}
-      />
+      <ChangeDrawer open={drawerOpen} onClose={() => setDrawerOpen(false)} initialSeat={drawerSeat} />
     </div>
   );
 }
 
-function pendingCashCount(fares: FareIntent[]) {
-  return fares.filter((f) => f.paymentMethod === "cash" && f.status === "pending").length;
-}
-
 function RecentFares({ fares }: { fares: FareIntent[] }) {
+  const t = useT();
   const recent = fares.slice(-6).reverse();
   return (
     <section className="rounded-2xl border border-slate-200 bg-white p-4">
-      <h2 className="mb-2 text-sm font-semibold text-slate-950">Recent fares</h2>
+      <h2 className="mb-2 text-sm font-semibold text-slate-950">{t.redat.recentTitle}</h2>
       {recent.length === 0 ? (
-        <p className="text-sm text-slate-500">No fares yet this shift.</p>
+        <p className="text-sm text-slate-500">{t.redat.noFares}</p>
       ) : (
         <ul className="divide-y divide-slate-100 text-sm">
           {recent.map((f) => (
-            <li key={f.id} className="flex items-center justify-between gap-3 py-1.5">
-              <span className="font-mono text-xs text-slate-500">{f.id}</span>
-              <span className="flex-1 truncate text-slate-700">
-                Seat {f.seatId} → {f.destinationStop}
+            <li key={f.id} className="flex items-center justify-between gap-2 py-1.5">
+              <span className="hidden font-mono text-xs text-slate-500 sm:inline">{f.id}</span>
+              <span className="min-w-0 flex-1 truncate text-slate-700">
+                {t.common.seat(f.seatId)} → {t.common.stop(f.destinationStop)}
               </span>
-              <span className="tabular-nums text-slate-900">{formatETB(f.amountETB)}</span>
+              <span className="whitespace-nowrap tabular-nums text-slate-900">{t.common.money(f.amountETB)}</span>
               <span
-                className={`w-16 rounded-full px-2 py-0.5 text-center text-[11px] font-medium ${
+                className={`shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 text-center text-[11px] font-medium ${
                   f.status === "paid"
                     ? "bg-emerald-50 text-emerald-700"
                     : f.status === "failed"
@@ -258,7 +237,7 @@ function RecentFares({ fares }: { fares: FareIntent[] }) {
                       : "bg-amber-50 text-amber-700"
                 }`}
               >
-                {f.status}
+                {t.fareStatus[f.status]}
               </span>
             </li>
           ))}

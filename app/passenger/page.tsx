@@ -1,10 +1,6 @@
-import type { Metadata } from "next";
 import { PassengerApp } from "@/components/passenger/PassengerApp";
 
-export const metadata: Metadata = {
-  title: "Passenger · Addis Fare Prototype",
-};
-
+// The tab title is rendered (and translated) by <LangSync /> in the root layout.
 export default function PassengerPage() {
   return <PassengerApp />;
 }

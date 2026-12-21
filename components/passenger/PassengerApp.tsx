@@ -1,10 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { methodLabel } from "@/components/ui";
 import type { PaymentMethod, SeatId } from "@/lib/contracts";
 import {
-  formatETB,
   isValidMockPhone,
   isValidTaxiCode,
   normalizeTaxiCode,
@@ -19,6 +17,7 @@ import {
   settleFare,
   useShift,
 } from "@/lib/shift-store";
+import { useT } from "@/lib/useI18n";
 import { BoardTaxiStep } from "./BoardTaxiStep";
 import { PayStep, type CashDraft } from "./PayStep";
 import { ReceiptPanel } from "./ReceiptPanel";
@@ -35,6 +34,7 @@ const RECEIPT_STEP = 4;
  */
 export function PassengerApp() {
   const shift = useShift();
+  const t = useT();
 
   const [step, setStep] = useState(0);
   const [codeDraft, setCodeDraft] = useState("");
@@ -84,23 +84,21 @@ export function PassengerApp() {
   const bookingChange = shift.changes.find((c) => bookingIds.includes(c.fareIntentId));
 
   function payBlocker(): string | null {
-    if (!agreed) return "Agree to the tariff to continue";
+    if (!agreed) return t.cta.agreeFirst;
     if (method === "cash") {
-      if (changeDue === null || changeDue < 0) return "Enter cash that covers the fare";
-      if (changeDue > 0 && !isValidMockPhone(cash.recipientPhone))
-        return "Enter a mock +251 number for change";
+      if (changeDue === null || changeDue < 0) return t.cta.cashCover;
+      if (changeDue > 0 && !isValidMockPhone(cash.recipientPhone)) return t.cta.phoneNeeded;
       return null;
     }
-    if (!shift.passengerOnline && shift.offlineBalanceETB < totalETB)
-      return "Offline balance too low";
+    if (!shift.passengerOnline && shift.offlineBalanceETB < totalETB) return t.cta.offlineLow;
     return null;
   }
 
   // What blocks leaving each step.
   const blockers: (string | null)[] = [
-    codeOk ? null : "Enter a taxi code",
-    fare ? null : "Choose a listed trip",
-    seats.length > 0 ? null : "Select at least one seat",
+    codeOk ? null : t.cta.enterCode,
+    fare ? null : t.cta.chooseTrip,
+    seats.length > 0 ? null : t.cta.selectSeat,
     payBlocker(),
   ];
 
@@ -152,7 +150,7 @@ export function PassengerApp() {
           payoutMethod: cash.payoutMethod,
         });
       }
-      return; // Stays pending until the Weyala accepts the cash.
+      return; // Stays pending until the Redat accepts the cash.
     }
 
     if (!shift.passengerOnline) {
@@ -170,18 +168,18 @@ export function PassengerApp() {
   }
 
   const ctaLabels = [
-    "Next: Select Route",
-    "Next: Select Seats",
-    "Confirm & Review Tariff",
+    t.cta.nextRoute,
+    t.cta.nextSeats,
+    t.cta.confirm,
     method === "cash"
-      ? `Pay ${formatETB(totalETB)} in Cash`
-      : `Pay ${formatETB(totalETB)} via ${methodLabel(method)}`,
+      ? t.cta.payCash(t.common.money(totalETB))
+      : t.cta.payVia(t.common.money(totalETB), t.method[method].label),
   ];
   const stepBlocker = step < RECEIPT_STEP ? blockers[step] : null;
 
   const footer =
     step === RECEIPT_STEP ? (
-      <PrimaryButton onClick={newBooking}>Book more seats</PrimaryButton>
+      <PrimaryButton onClick={newBooking}>{t.cta.bookMore}</PrimaryButton>
     ) : (
       <PrimaryButton onClick={goNext} disabled={stepBlocker !== null}>
         {stepBlocker ?? ctaLabels[step]}
@@ -193,7 +191,7 @@ export function PassengerApp() {
       step={step}
       onBack={step > 0 && step < RECEIPT_STEP ? goBack : null}
       onSwipe={(dir) => (dir === "back" ? goBack() : step < 3 ? goNext() : undefined)}
-      progressLabel={step === RECEIPT_STEP ? "Done" : undefined}
+      progressLabel={step === RECEIPT_STEP ? t.shell.done : undefined}
       footer={footer}
       slides={[
         <BoardTaxiStep

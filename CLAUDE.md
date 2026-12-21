@@ -1,66 +1,121 @@
-# CLAUDE.md — UI prototype (`feat/ui-prototype`, `feat/ui-slide-v2`)
+# CLAUDE.md — Addis Fare UI prototype
 
 Read `AGENTS.md` and `SPEC.md` first. This file covers the **UI** layer only.
 Backend/API/ledger work belongs on `feat/ledger-sim`.
 
 ## Ground rules
 
-- **Contract is frozen.** Import `FareIntent`, `CashChangeRecord`, `SeatState`,
+- **Contract is shared.** Import `FareIntent`, `CashChangeRecord`, `SeatState`,
   `SeatId` and the enum types from `@/lib/contracts`. Never redeclare them or add
-  fields. UI-only shapes (e.g. `FareLanded`, `MockRoute`) live next to the code
-  that uses them and must not be sent over the wire.
+  fields; contract changes go through `SPEC.md` + `lib/contracts.ts` together.
+  UI-only shapes (e.g. `FareLanded`, `MockRoute`) live next to the code that
+  uses them and must not be sent over the wire.
 - **Routes and tariffs come from `data/mock-routes.json`** via `@/lib/routes`.
   Only listed origin/destination pairs are valid; no reverse fares.
 - **Everything is mock.** No payment SDKs, keys, real phone numbers or network
   calls to providers. "paid" / "sent" are simulated; always show `MockNotice`
-  (or equivalent copy) near payment or transfer outcomes.
-- **ETB amounts are whole-birr integers.** Parse input with `parseWholeBirr`,
-  display with `formatETB`. `changeDueETB = cashReceivedETB - fareAmountETB`.
+  near payment or transfer outcomes.
+- **ETB amounts are whole-birr integers.** Parse input with `parseWholeBirr`;
+  display with `t.common.money(n)` (→ `20 ETB` / `20 ብር`).
+  `changeDueETB = cashReceivedETB - fareAmountETB`.
+- **Terminology.** The crew member is the **Redat (ረዳት)** in code, UI and
+  docs. The crew route is `/redat`; `next.config.ts` permanently redirects the
+  retired path so old links don't 404. Never show the old term in the UI.
+
+## Seats: 15, one shared layout
+
+`SeatId` is 1–15 (`SEAT_IDS` in `lib/routes.ts`). Both the Passenger seat
+picker and the Redat manifest render `SEAT_TOP_ROW` + `SEAT_BODY_ROWS`:
+
+```
+[ Driver ]   [ 1 ] [ 2 ]      ← top row: 3 equal 1fr tracks; Driver→1 gap 16px, 1→2 gap 8px
+   3   ·  4  ·  5 ·  _        ← rows 2–5: 4-column grid, `null` = aisle
+   6   ·  7  ·  8 ·  _
+   9   · 10  · 11 ·  _
+  12   · 13  · 14 · 15        ← back row of four
+```
+
+Change the layout only in `SEAT_TOP_ROW` / `SEAT_BODY_ROWS`. The shift store's storage key is
+versioned (`addis-fare:shift:v2`); bump it if the seat shape changes again.
+
+## i18n: English / Amharic
+
+- **All UI copy lives in `lib/i18n.ts`.** `en` is the source; `am` is typed as
+  `Dict = typeof en`, so a missing or extra Amharic key fails `tsc`/`next build`.
+  No user-facing string literals in components, including `aria-label`,
+  `placeholder`, `title`, `<option>` text, `confirm()` prompts and validation
+  messages. Strings with values are functions: `t.cta.payVia(m, method)`.
+- **Read it with `const t = useT()`** (`lib/useI18n.ts`). `useLang()` gives
+  `"en" | "am"`, `setLang()` changes it. The choice persists in localStorage
+  (`addis-fare:lang`) and syncs across tabs. The server snapshot is English.
+- **Wire values are never translated.** Use display helpers:
+  `t.common.stop(name)` (Amharic stop names), `t.method[id].label`,
+  `t.payout[id]`, `t.fareStatus[status]`, `t.seatStatus[status]`,
+  `t.common.seat(n)`. IDs, taxi codes and phone numbers stay as-is.
+- **Don't store translated strings in state.** Store raw values and translate at
+  render (see the walk-in "recorded" message in `ChangeDrawer`).
+- **`<LangToggle />`** (EN | አማ) sits in the top bar (`ModeNav`) on every page.
+  `<LangSync />` in the root layout sets `<html lang>` and renders the
+  translated `<title>`, so pages export no static `title`.
+- **Voice alerts** build their text from `t.voice` for the *voice* language,
+  which defaults to the UI language (`VOICE_FOR[lang]`) unless the Redat picks
+  one in the selector.
+- **Fonts.** `@fontsource-variable/noto-sans-ethiopic` is self-hosted
+  (unicode-range scoped) and sits in the `--font-sans` stack in `globals.css`,
+  so Ge'ez glyphs render the same on every device. `:lang(am)` raises line
+  height for body text; form controls keep a uniform height.
+- **Fit on a 390px phone in both languages.** Let text wrap
+  (`[overflow-wrap:anywhere]`, `flex-wrap`, `min-w-0`) rather than `truncate`
+  for anything a user must read; Amharic strings are often longer.
 
 ## Structure
 
 ```
 app/
-  layout.tsx            ModeNav (top) + page + ShiftSummaryBar (sticky bottom)
-  page.tsx              Landing / mode picker
-  passenger/page.tsx    Server wrapper → <PassengerApp/>
-  weyala/page.tsx       Server wrapper → <WeyalaApp/>
+  layout.tsx            LangSync + ModeNav (top) + page + ShiftSummaryBar
+  page.tsx              → <HomeModes/> (landing / mode picker)
+  passenger/page.tsx    → <PassengerApp/>
+  redat/page.tsx        → <RedatApp/>
 components/
-  ModeNav.tsx           Passenger ⇄ Weyala toggle (usePathname)
-  ShiftSummaryBar.tsx   Live digital/cash totals, pending change, pending fares
+  ModeNav.tsx           Brand, Passenger ⇄ Redat toggle, <LangToggle/>
+  LangToggle.tsx        EN | አማ radio switch
+  LangSync.tsx          <html lang> + translated <title>
+  HomeModes.tsx         Landing content
+  ShiftSummaryBar.tsx   Live digital/cash totals, change due, pending fares
   MockNotice.tsx        "No money moves" disclaimer
-  ui.tsx                Card, PAYMENT_METHODS, SEAT_STYLES, MockQR (shared primitives)
-  passenger/                  v2 slide flow: one activity per slide
+  ui.tsx                PAYMENT_METHOD_IDS, SEAT_STYLES, MockQR (styling only)
+  passenger/                  Slide flow: one activity per slide
     PassengerApp.tsx          Orchestrator: step state, per-step gates, pay()
     SlideShell.tsx            Phone frame: blue app bar, progress, slider, CTA
-                              (+ PrimaryButton, Panel, STEPS)
     BoardTaxiStep.tsx         01 Simulated QR viewfinder + taxi code input
-    RouteStep.tsx             02 Route chip, map, stop timeline, From/To, per-seat tariff
+    RouteStep.tsx             02 Route chip, map, stop timeline, From/To, tariff
     RouteMap.tsx              Schematic SVG map (no tiles, no map API)
-    SeatStep.tsx              03 Full-screen multi-select seat map (14 seats)
+    SeatStep.tsx              03 Full-screen multi-select seat map (15 seats)
     PayStep.tsx               04 Review, tariff agreement, methods, cash change
-    OfflineBalanceIndicator.tsx  Online/offline toggle, offline balance, queued fares
-    ReceiptPanel.tsx          Live receipt for a booking (one FareIntent per seat)
-  weyala/
-    WeyalaApp.tsx       Header, voice toggle, manifest, undo, recent fares
-    SeatManifest.tsx    14-seat grid (driver + 2, then 4 rows of 3); tap actions
+    OfflineBalanceIndicator.tsx  Online/offline toggle, offline balance
+    ReceiptPanel.tsx          Live receipt (one FareIntent per seat)
+  redat/
+    RedatApp.tsx        Header, voice toggle, manifest, undo, recent fares
+    SeatManifest.tsx    15-seat map (SEAT_TOP_ROW + SEAT_BODY_ROWS); tap actions
     SoundboxBanner.tsx  Visual "fare landed" banner
     useFareVoice.ts     Web Speech API announcements (am-ET / en-US)
-    ChangeDrawer.tsx    Accept/decline cash, walk-in cash fares, send change (mock)
+    ChangeDrawer.tsx    Accept/decline cash, walk-in fares, send change (mock)
 lib/
-  contracts.ts          Shared wire types (do not edit on this branch)
-  routes.ts             Typed fixture helpers: findFare, originsFor, destinationsFor…
-  format.ts             formatETB, parseWholeBirr, taxi-code & mock-phone validation
+  contracts.ts          Shared wire types (SeatId 1–15)
+  routes.ts             Fixture helpers + SEAT_IDS + SEAT_TOP_ROW / SEAT_BODY_ROWS
+  i18n.ts               en / am dictionaries (Dict type), stop display names
+  useI18n.ts            useLang / useT / setLang (localStorage + cross-tab)
+  format.ts             parseWholeBirr, formatTime, taxi-code & phone checks
   shift-store.ts        Client-side mock ledger (see below)
 ```
 
 ## State: `lib/shift-store.ts`
 
 A tiny external store read with `useShift()` (`useSyncExternalStore`). It holds
-`seats: SeatState[14]`, `fares: FareIntent[]`, `changes: CashChangeRecord[]`,
+`seats: SeatState[15]`, `fares: FareIntent[]`, `changes: CashChangeRecord[]`,
 plus UI state (`lastLanded`, offline balance/queue). It persists to
-`localStorage` and syncs across tabs via the `storage` event, so Passenger and
-Weyala can be demoed in two windows.
+`localStorage` and syncs across tabs, so Passenger and Redat can be demoed in
+two windows.
 
 Mutate only through the exported actions (`createFareIntent`, `settleFare`,
 `createChangeRecord`, `markChangeSent`, `weraj`, `restoreSeat`,
@@ -70,31 +125,27 @@ They enforce the SPEC lifecycle:
 | Event | FareIntent | Seat |
 | --- | --- | --- |
 | Passenger taps Pay | `pending` | `pending` + destination |
-| Digital confirms (mock timer) / Weyala accepts cash | `paid` | `paid_digital` / `paid_cash` |
-| Declined / Weyala declines cash | `failed` | `empty` (change record dropped) |
-| Weraj (passenger alights) | unchanged | `empty`, `destinationStop: null` |
+| Digital confirms (mock timer) / Redat accepts cash | `paid` | `paid_digital` / `paid_cash` |
+| Declined / Redat declines cash | `failed` | `empty` (change record dropped) |
+| Drop-off, ወራጅ (`weraj()`) | unchanged | `empty`, `destinationStop: null` |
 
 Change records start `pending`; `markChangeSent` only works once the cash fare
 is `paid`. When `feat/ledger-sim` lands API handlers, swap the action bodies for
 `fetch` calls; component code should not need to change.
 
-## Passenger slide flow (v2)
-
-Visual target: the blue-and-white 4-step mockup. Rules:
+## Passenger slide flow
 
 - **One activity per slide.** `SlideShell` translates a flex row by
-  `step * 100%`; off-screen slides are `inert` + `aria-hidden`. Back arrow in
-  the app bar, swipe left/right on touch, one primary CTA in the footer.
+  `step * 100%`; off-screen slides are `inert` + `aria-hidden`. Back arrow,
+  swipe, one primary CTA in the footer.
 - **Gates, not free navigation.** `PassengerApp` computes `blockers[step]`; the
-  CTA shows the blocker text while disabled (e.g. "Select at least one seat").
-- **Seats follow SPEC, not the mockup:** 14 seats (`SeatId` 1–14). Rows are
-  Driver + 1–2, 3–5, 6–8, 9–11, 12–14, with column 4 as the aisle.
-- **Multi-seat = one `FareIntent` per seat** (same trip, method and amount).
-  For cash, a single `CashChangeRecord` is attached to the first seat's intent
-  with `cashReceivedETB = fareAmountETB + changeDue`, so the SPEC formula holds.
-- **"Mobile Banking" is the label for `bank_qr`.** No new payment enum values.
-- **Tariff agreement** is bound to the exact total (`agreedTotal === totalETB`)
-  and never calls the fixture fares "official".
+  CTA shows the (translated) blocker text while disabled.
+- **Multi-seat = one `FareIntent` per seat.** For cash, a single
+  `CashChangeRecord` is attached to the first seat's intent with
+  `cashReceivedETB = fareAmountETB + changeDue`, so the SPEC formula holds.
+- **"Mobile Banking" (ሞባይል ባንኪንግ) is the label for `bank_qr`.**
+- **Tariff agreement** is bound to the exact total and never calls the fixture
+  fares "official".
 - The shift summary bar is hidden on `/passenger` (crew view only).
 
 ## Next.js 16 conventions in this repo
@@ -102,36 +153,28 @@ Visual target: the blue-and-white 4-step mockup. Rules:
 - `cacheComponents` is on. **Do not call `Date.now()`, `new Date()`,
   `Math.random()` or `crypto.randomUUID()` during render** of a Client
   Component; do it in event handlers or effects (see
-  `node_modules/next/dist/docs/messages/blocking-prerender-*-client.md`). IDs
-  are sequence-based (`fare_0001`) for the same reason.
-- Browser-only capabilities (speech, voices, storage) are read through
+  `node_modules/next/dist/docs/messages/blocking-prerender-*-client.md`).
+- Browser-only state (language, speech, storage) is read through
   `useSyncExternalStore` with a server snapshot, never `typeof window` in render.
-- Don't `setState` synchronously inside effects (`react-hooks/set-state-in-effect`);
-  derive values during render instead (see how `PassengerApp` derives valid stops/seat).
-- Pages under `app/` stay Server Components that render one `"use client"` app
+- Don't `setState` synchronously inside effects; derive values during render.
+- Pages under `app/` stay Server Components that render one `"use client"`
   component.
 
 ## Component conventions
 
 - One component per file, named export, PascalCase file name. Hooks are `useX.ts`.
-- Tailwind v4 utility classes only; write class names literally (no string
-  building like `text-${color}-500`, Tailwind won't see them).
-- Palette: blue-700/800 = brand and primary actions (app bar, CTAs, selected
-  seats); in the Weyala manifest emerald = paid digital, sky = paid cash;
-  amber = pending / offline, rose = errors, slate = neutral. Use `SEAT_STYLES`
-  and `PAYMENT_METHODS` from `components/ui.tsx` instead of re-picking colors.
-- Show Amharic labels alongside English where a Weyala would see them
-  (ወያላ, ወራጅ, ባዶ…). Keep strings short; they must fit a 390px phone.
-- Accessibility: use real `<button>`s, `role="switch"`/`radio` with `aria-checked`,
-  `aria-live` for the soundbox and summary bar, and `aria-label` on seat tiles.
-- Validate before enabling primary buttons; the button label shows the blocker
-  (e.g. "Pick a free seat").
+- Tailwind v4 utility classes only; write class names literally.
+- Palette: blue-700/800 = brand and primary actions; in the Redat manifest
+  emerald = paid digital, sky = paid cash; amber = pending / offline,
+  rose = errors, slate = neutral. Use `SEAT_STYLES` from `components/ui.tsx`.
+- Accessibility: real `<button>`s, `role="switch"`/`radio` with `aria-checked`,
+  `aria-live` for the soundbox and summary bar, translated `aria-label`s.
 
 ## Checks
 
 ```bash
 npm run lint
-npm run build
+npm run build   # also type-checks i18n coverage
 ```
 
 Both must pass before opening a PR.

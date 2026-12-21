@@ -1,8 +1,9 @@
 "use client";
 
-import { MockQR, PAYMENT_METHODS } from "@/components/ui";
+import { MockQR, PAYMENT_METHOD_IDS } from "@/components/ui";
 import type { PaymentMethod, PayoutMethod, SeatId } from "@/lib/contracts";
-import { formatETB, isValidMockPhone, parseWholeBirr } from "@/lib/format";
+import { isValidMockPhone, parseWholeBirr } from "@/lib/format";
+import { useT } from "@/lib/useI18n";
 import { OfflineBalanceIndicator } from "./OfflineBalanceIndicator";
 import { Panel } from "./SlideShell";
 
@@ -48,22 +49,22 @@ export function PayStep({
   simulateFailure: boolean;
   onSimulateFailure: (v: boolean) => void;
 }) {
+  const t = useT();
   const sorted = [...seats].sort((a, b) => a - b);
   return (
     <div className="space-y-3">
       <Panel>
-        <h2 className="text-base font-semibold text-slate-950">Review &amp; Pay</h2>
+        <h2 className="text-base font-semibold text-slate-950">{t.pay.title}</h2>
         <div className="mt-1 flex items-baseline justify-between gap-3 text-sm">
-          <span className="font-medium text-slate-800">
-            {sorted.length} seat{sorted.length === 1 ? "" : "s"}
-            {sorted.length > 0 && ` (Seat ${sorted.join(", ")})`}
+          <span className="min-w-0 font-medium text-slate-800">
+            {t.pay.seatsSummary(sorted.length, sorted)}
           </span>
-          <span className="text-lg font-semibold tabular-nums text-slate-950">{formatETB(totalETB)}</span>
+          <span className="shrink-0 text-lg font-semibold tabular-nums text-slate-950">
+            {t.common.money(totalETB)}
+          </span>
         </div>
         {fareETB !== null && sorted.length > 1 && (
-          <p className="text-xs text-slate-500">
-            {sorted.length} × {formatETB(fareETB)}
-          </p>
+          <p className="text-xs text-slate-500">{t.pay.times(sorted.length, t.common.money(fareETB))}</p>
         )}
 
         <label className="mt-3 flex items-start gap-2.5 rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm text-slate-800">
@@ -71,40 +72,38 @@ export function PayStep({
             type="checkbox"
             checked={agreed}
             onChange={(e) => onAgree(e.target.checked)}
-            className="mt-0.5 size-4 accent-blue-700"
+            className="mt-1 size-4 shrink-0 accent-blue-700"
           />
-          <span>
-            I agree to the listed tariff of <b className="tabular-nums">{formatETB(totalETB)}</b>
-            <span className="block text-[11px] text-slate-500">
-              Prototype tariff from the route fixture, not an official government fare.
-            </span>
+          <span className="min-w-0">
+            <span className="font-medium">{t.pay.agree(t.common.money(totalETB))}</span>
+            <span className="block text-[11px] text-slate-500">{t.pay.agreeNote}</span>
           </span>
         </label>
 
-        <h3 className="mb-2 mt-4 text-sm font-semibold text-slate-950">Payment Method</h3>
-        <div role="radiogroup" aria-label="Payment method" className="space-y-2">
-          {PAYMENT_METHODS.map((m) => {
-            const active = m.id === method;
+        <h3 className="mb-2 mt-4 text-sm font-semibold text-slate-950">{t.pay.methodTitle}</h3>
+        <div role="radiogroup" aria-label={t.pay.methodTitle} className="space-y-2">
+          {PAYMENT_METHOD_IDS.map((id) => {
+            const active = id === method;
             return (
               <button
-                key={m.id}
+                key={id}
                 type="button"
                 role="radio"
                 aria-checked={active}
-                onClick={() => onMethod(m.id)}
+                onClick={() => onMethod(id)}
                 className={`flex w-full items-center gap-3 rounded-xl border px-3 py-2.5 text-left transition ${
                   active
                     ? "border-blue-700 bg-blue-50 ring-1 ring-blue-700"
                     : "border-slate-200 bg-white hover:border-blue-300"
                 }`}
               >
-                <MethodIcon method={m.id} />
-                <span className="flex-1">
-                  <span className="block text-sm font-semibold text-slate-950">{m.label}</span>
-                  <span className="block text-[11px] text-slate-500">{m.hint}</span>
+                <MethodIcon method={id} />
+                <span className="min-w-0 flex-1">
+                  <span className="block text-sm font-semibold text-slate-950">{t.method[id].label}</span>
+                  <span className="block text-[11px] text-slate-500">{t.method[id].hint}</span>
                 </span>
                 <span
-                  className={`size-4 rounded-full border-2 ${active ? "border-blue-700 bg-blue-700 ring-2 ring-inset ring-white" : "border-slate-300"}`}
+                  className={`size-4 shrink-0 rounded-full border-2 ${active ? "border-blue-700 bg-blue-700 ring-2 ring-inset ring-white" : "border-slate-300"}`}
                   aria-hidden
                 />
               </button>
@@ -114,10 +113,8 @@ export function PayStep({
 
         {method === "bank_qr" && online && (
           <div className="mt-3 flex items-center gap-3 rounded-xl bg-slate-50 p-3">
-            <MockQR seed={qrSeed} size={84} />
-            <p className="text-xs text-slate-600">
-              Mock merchant QR for this taxi. Paying simulates your bank app scanning it.
-            </p>
+            <MockQR seed={qrSeed} size={84} label={t.board.qrAria} />
+            <p className="min-w-0 text-xs text-slate-600">{t.pay.qrNote}</p>
           </div>
         )}
 
@@ -131,7 +128,7 @@ export function PayStep({
               onChange={(e) => onSimulateFailure(e.target.checked)}
               className="accent-blue-700"
             />
-            Simulate a declined payment
+            {t.pay.simulateDecline}
           </label>
         )}
       </Panel>
@@ -139,7 +136,7 @@ export function PayStep({
       <OfflineBalanceIndicator online={online} balanceETB={offlineBalanceETB} queuedCount={queuedCount} />
       {method !== "cash" && !online && offlineBalanceETB < totalETB && (
         <p className="rounded-lg bg-rose-50 px-3 py-2 text-xs text-rose-800">
-          Offline balance is below {formatETB(totalETB)}. Top up or reconnect.
+          {t.pay.offlineLow(t.common.money(totalETB))}
         </p>
       )}
     </div>
@@ -155,6 +152,7 @@ function CashChange({
   cash: CashDraft;
   onCash: (c: CashDraft) => void;
 }) {
+  const t = useT();
   const received = parseWholeBirr(cash.cashReceived);
   const change = received !== null && received >= totalETB ? received - totalETB : null;
   const phoneOk = isValidMockPhone(cash.recipientPhone);
@@ -163,7 +161,7 @@ function CashChange({
     <div className="mt-3 space-y-3 rounded-xl bg-slate-50 p-3">
       <div>
         <label htmlFor="cash-received" className="text-xs font-medium text-slate-600">
-          Cash you hand the Weyala (ETB)
+          {t.pay.cashHand}
         </label>
         <div className="mt-1 flex gap-2">
           <input
@@ -171,7 +169,7 @@ function CashChange({
             inputMode="numeric"
             value={cash.cashReceived}
             onChange={(e) => onCash({ ...cash, cashReceived: e.target.value })}
-            className="w-24 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm tabular-nums"
+            className="w-24 min-w-0 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm tabular-nums"
           />
           {NOTES.map((n) => (
             <button
@@ -186,14 +184,14 @@ function CashChange({
           ))}
         </div>
         {received !== null && received < totalETB && (
-          <p className="mt-1 text-xs text-rose-600">Cash must cover {formatETB(totalETB)}.</p>
+          <p className="mt-1 text-xs text-rose-600">{t.pay.cashMustCover(t.common.money(totalETB))}</p>
         )}
       </div>
 
       {change !== null && change > 0 && (
-        <div className="grid grid-cols-[1fr_auto] gap-2">
-          <label className="text-xs font-medium text-slate-600">
-            Digital change to (mock number)
+        <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2">
+          <label className="min-w-0 text-xs font-medium text-slate-600">
+            {t.pay.changeTo}
             <input
               value={cash.recipientPhone}
               onChange={(e) => onCash({ ...cash, recipientPhone: e.target.value.trim() })}
@@ -204,37 +202,37 @@ function CashChange({
               }`}
             />
           </label>
-          <label className="text-xs font-medium text-slate-600">
-            Via
+          <label className="self-end text-xs font-medium text-slate-600">
+            {t.pay.via}
             <select
               value={cash.payoutMethod}
               onChange={(e) => onCash({ ...cash, payoutMethod: e.target.value as PayoutMethod })}
               className="mt-1 block rounded-lg border border-slate-300 bg-white px-2 py-2 text-sm"
             >
-              <option value="telebirr">Telebirr</option>
-              <option value="wallet">Wallet</option>
+              <option value="telebirr">{t.payout.telebirr}</option>
+              <option value="wallet">{t.payout.wallet}</option>
             </select>
           </label>
           {cash.recipientPhone && !phoneOk && (
-            <p className="col-span-2 text-xs text-rose-600">Use +251 then 9 digits starting with 7 or 9.</p>
+            <p className="col-span-2 text-xs text-rose-600">{t.pay.phoneInvalid}</p>
           )}
         </div>
       )}
 
       <div className="rounded-xl border border-dashed border-slate-300 bg-white p-3 text-sm">
         <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-widest text-slate-400">
-          Digital change receipt
+          {t.pay.receiptTitle}
         </p>
-        <Row label="Fare total" value={formatETB(totalETB)} />
-        <Row label="Cash received" value={received !== null ? formatETB(received) : "—"} />
-        <Row label="Change due" value={change !== null ? formatETB(change) : "—"} strong />
+        <Row label={t.pay.fareTotal} value={t.common.money(totalETB)} />
+        <Row label={t.pay.cashReceived} value={received !== null ? t.common.money(received) : "—"} />
+        <Row label={t.pay.changeDue} value={change !== null ? t.common.money(change) : "—"} strong />
         {change !== null && change > 0 && (
           <Row
-            label="To"
-            value={`${cash.recipientPhone || "—"} · ${cash.payoutMethod === "telebirr" ? "Telebirr" : "Wallet"}`}
+            label={t.pay.to}
+            value={`${cash.recipientPhone || "—"} · ${t.payout[cash.payoutMethod]}`}
           />
         )}
-        {change === 0 && <p className="mt-1 text-xs text-slate-500">Exact cash, no change due.</p>}
+        {change === 0 && <p className="mt-1 text-xs text-slate-500">{t.pay.exact}</p>}
       </div>
     </div>
   );
@@ -243,8 +241,10 @@ function CashChange({
 function Row({ label, value, strong }: { label: string; value: string; strong?: boolean }) {
   return (
     <div className="flex justify-between gap-3 py-0.5">
-      <span className="text-slate-500">{label}</span>
-      <span className={`tabular-nums ${strong ? "font-semibold text-slate-950" : "text-slate-800"}`}>{value}</span>
+      <span className="min-w-0 text-slate-500">{label}</span>
+      <span className={`shrink-0 text-right tabular-nums ${strong ? "font-semibold text-slate-950" : "text-slate-800"}`}>
+        {value}
+      </span>
     </div>
   );
 }

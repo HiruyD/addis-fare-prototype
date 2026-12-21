@@ -1,15 +1,15 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { methodLabel } from "@/components/ui";
-import { formatETB } from "@/lib/format";
 import type { FareLanded } from "@/lib/shift-store";
+import { useT } from "@/lib/useI18n";
 import { FRESH_MS } from "./useFareVoice";
 
 const VISIBLE_MS = 6000;
 
 /** Visual "soundbox" banner that flashes when a fare lands. */
 export function SoundboxBanner({ landed }: { landed: FareLanded | null }) {
+  const t = useT();
   const [visibleId, setVisibleId] = useState<string | null>(null);
 
   useEffect(() => {
@@ -31,34 +31,36 @@ export function SoundboxBanner({ landed }: { landed: FareLanded | null }) {
       {visible && (
         <div
           role="status"
-          className="animate-[soundbox_0.5s_ease-out] flex items-center justify-between gap-4 rounded-2xl bg-emerald-600 px-5 py-4 text-white shadow-lg shadow-emerald-600/30"
+          className="animate-[soundbox_0.5s_ease-out] flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-2xl bg-emerald-600 px-4 py-4 text-white shadow-lg shadow-emerald-600/30 sm:px-5"
         >
           <div className="flex items-center gap-4">
-            <span className="relative grid size-11 place-items-center rounded-full bg-white/20" aria-hidden>
+            <span className="relative grid size-11 shrink-0 place-items-center rounded-full bg-white/20" aria-hidden>
               <span className="absolute inset-0 animate-ping rounded-full bg-white/30" />
               <SpeakerIcon />
             </span>
             <div>
               <p className="text-xs font-semibold uppercase tracking-widest text-emerald-100">
-                Fare landed · ተከፍሏል
+                {t.banner.landed}
               </p>
-              <p className="text-2xl font-semibold tabular-nums">{formatETB(landed.amountETB)}</p>
+              <p className="text-2xl font-semibold tabular-nums">{t.common.money(landed.amountETB)}</p>
             </div>
           </div>
-          <div className="text-right text-sm">
-            <p className="font-semibold">Seat {landed.seatId}</p>
-            <p className="text-emerald-100">
-              {methodLabel(landed.paymentMethod)} → {landed.destinationStop}
-            </p>
+          <div className="flex items-center gap-2">
+            <div className="text-right text-sm">
+              <p className="font-semibold">{t.common.seat(landed.seatId)}</p>
+              <p className="text-emerald-100">
+                {t.method[landed.paymentMethod].label} → {t.common.stop(landed.destinationStop)}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setVisibleId(null)}
+              aria-label={t.banner.dismiss}
+              className="ml-1 rounded-full px-2 text-lg text-emerald-100 hover:text-white"
+            >
+              ×
+            </button>
           </div>
-          <button
-            type="button"
-            onClick={() => setVisibleId(null)}
-            aria-label="Dismiss"
-            className="ml-2 rounded-full px-2 text-emerald-100 hover:text-white"
-          >
-            ×
-          </button>
         </div>
       )}
     </div>
