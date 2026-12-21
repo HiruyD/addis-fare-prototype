@@ -1,6 +1,7 @@
 "use client";
 
 import { ROUTES, getRoute } from "@/lib/routes";
+import type { TariffQuote } from "@/lib/tariff";
 import { useT } from "@/lib/useI18n";
 import { RouteMap } from "./RouteMap";
 import { Panel } from "./SlideShell";
@@ -14,6 +15,9 @@ export function RouteStep({
   originStop,
   destinationStop,
   fareETB,
+  quote,
+  distanceDraft,
+  onDistance,
   onRoute,
   onOrigin,
   onDestination,
@@ -25,6 +29,9 @@ export function RouteStep({
   originStop: string;
   destinationStop: string;
   fareETB: number | null;
+  quote: TariffQuote;
+  distanceDraft: string;
+  onDistance: (value: string) => void;
   onRoute: (id: string) => void;
   onOrigin: (s: string) => void;
   onDestination: (s: string) => void;
@@ -73,13 +80,30 @@ export function RouteStep({
           <PillGroup label={t.route.to} options={destinations} value={destinationStop} onChange={onDestination} />
         </div>
 
+        <label htmlFor="trip-distance" className="mt-4 block text-sm font-medium text-slate-800">
+          {t.route.distanceLabel}
+          <input
+            id="trip-distance"
+            type="number"
+            min="0"
+            max="20"
+            step="any"
+            inputMode="decimal"
+            value={distanceDraft}
+            onChange={(e) => onDistance(e.target.value)}
+            placeholder={t.route.distancePlaceholder}
+            className="mt-1 block min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-base"
+          />
+        </label>
+        <p className="mt-1 text-xs text-slate-500">{t.route.distanceNote}</p>
+
         <div className="mt-4 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-xl bg-blue-50 px-3 py-2.5">
           <span className="flex items-center gap-2 text-sm text-blue-950">
             <TicketIcon />
             {t.route.baseTariff}
           </span>
           <span className="text-sm font-semibold tabular-nums text-blue-950">
-            {fareETB !== null ? t.route.perSeat(t.common.money(fareETB)) : t.route.notListed}
+            {fareETB !== null ? t.route.perSeat(t.common.money(fareETB)) : distanceDraft === "" ? t.route.enterDistance : quote.status === "needs_api_rate" ? t.route.needsApiRate : quote.status === "out_of_range" ? t.route.outOfRange : t.route.invalidDistance}
           </span>
         </div>
         <p className="mt-1.5 text-[11px] text-slate-400">{t.route.tariffNote}</p>

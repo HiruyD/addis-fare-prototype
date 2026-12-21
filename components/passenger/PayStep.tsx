@@ -4,6 +4,7 @@ import { MockQR, PAYMENT_METHOD_IDS } from "@/components/ui";
 import type { PaymentMethod, PayoutMethod, SeatId } from "@/lib/contracts";
 import { isValidMockPhone, parseWholeBirr } from "@/lib/format";
 import { useT } from "@/lib/useI18n";
+import type { TariffQuote } from "@/lib/tariff";
 import { OfflineBalanceIndicator } from "./OfflineBalanceIndicator";
 import { Panel } from "./SlideShell";
 
@@ -20,6 +21,7 @@ export function PayStep({
   seats,
   fareETB,
   totalETB,
+  quote,
   agreed,
   onAgree,
   method,
@@ -36,6 +38,7 @@ export function PayStep({
   seats: SeatId[];
   fareETB: number | null;
   totalETB: number;
+  quote: TariffQuote;
   agreed: boolean;
   onAgree: (v: boolean) => void;
   method: PaymentMethod;
@@ -66,6 +69,7 @@ export function PayStep({
         {fareETB !== null && sorted.length > 1 && (
           <p className="text-xs text-slate-500">{t.pay.times(sorted.length, t.common.money(fareETB))}</p>
         )}
+        {quote.status === "quoted" && <p className="mt-1 text-xs text-slate-500">{t.route.quoteSource(quote.distanceKm)}</p>}
 
         <label className="mt-3 flex items-start gap-2.5 rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm text-slate-800">
           <input

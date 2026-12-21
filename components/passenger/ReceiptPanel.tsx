@@ -5,15 +5,18 @@ import type { CashChangeRecord, FareIntent } from "@/lib/contracts";
 import { formatTime } from "@/lib/format";
 import type { Dict } from "@/lib/i18n";
 import { useT } from "@/lib/useI18n";
+import type { TariffQuote } from "@/lib/tariff";
 import { Panel } from "./SlideShell";
 
 /** Live receipt for one booking (one FareIntent per seat). */
 export function ReceiptPanel({
   fares,
+  quote,
   change,
   queuedIds,
 }: {
   fares: FareIntent[];
+  quote: TariffQuote | null;
   change: CashChangeRecord | undefined;
   queuedIds: string[];
 }) {
@@ -41,6 +44,7 @@ export function ReceiptPanel({
             value={t.common.trip(t.common.stop(first.originStop), t.common.stop(first.destinationStop))}
           />
           <Item label={t.receipt.method} value={t.method[first.paymentMethod].label} />
+          {quote?.status === "quoted" && <Item label={t.route.baseTariff} value={t.route.quoteSource(quote.distanceKm)} />}
           <Item label={t.receipt.time} value={formatTime(first.createdAt)} />
         </dl>
         <ul className="border-t border-slate-100 px-5 py-2 text-sm">
