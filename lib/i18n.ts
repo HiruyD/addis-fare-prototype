@@ -8,6 +8,11 @@
  * Wire values (stop names, enum strings, IDs) are never translated. Use the
  * display helpers here (`stop`, `method`, `fareStatus`, …) to render them.
  */
+import { aa } from "@/lib/locales/aa";
+import { om } from "@/lib/locales/om";
+import { so } from "@/lib/locales/so";
+import { STOPS_ETHIOPIC } from "@/lib/locales/stops";
+import { ti } from "@/lib/locales/ti";
 import type {
   FareStatus,
   PaymentMethod,
@@ -15,24 +20,21 @@ import type {
   SeatStatus,
 } from "@/lib/contracts";
 
-export type Lang = "en" | "am";
-export const LANGS: readonly Lang[] = ["en", "am"];
+export type Lang = "en" | "am" | "om" | "ti" | "so" | "aa";
+
+/** Switcher order. `code` is the short chip label; `name` is the native name. */
+export const LANG_INFO: readonly { lang: Lang; code: string; name: string; script: "latin" | "ethiopic" }[] = [
+  { lang: "en", code: "EN", name: "English", script: "latin" },
+  { lang: "am", code: "አማ", name: "አማርኛ", script: "ethiopic" },
+  { lang: "om", code: "OM", name: "Afaan Oromoo", script: "latin" },
+  { lang: "ti", code: "TI", name: "ትግርኛ", script: "ethiopic" },
+  { lang: "so", code: "SO", name: "Soomaali", script: "latin" },
+  { lang: "aa", code: "AA", name: "Qafar af", script: "latin" },
+];
+export const LANGS: readonly Lang[] = LANG_INFO.map((l) => l.lang);
 
 // `|| 0` turns -0 into 0 so amounts never render as "-0".
 const num = (n: number) => (n || 0).toLocaleString("en-US");
-
-const STOPS_AM: Record<string, string> = {
-  "Bole Medhanialem": "ቦሌ መድኃኔዓለም",
-  "Edna Mall": "ኤድና ሞል",
-  Atlas: "አትላስ",
-  Urael: "ኡራኤል",
-  Hayahulet: "ሃያ ሁለት",
-  Stadium: "ስታዲየም",
-  Megenagna: "መገናኛ",
-  Piassa: "ፒያሳ",
-  Mexico: "ሜክሲኮ",
-  Saris: "ሳሪስ",
-};
 
 const en = {
   meta: {
@@ -47,7 +49,6 @@ const en = {
     mock: "Mock",
     passenger: "Passenger",
     redat: "Redat",
-    modeNav: "App mode",
     language: "Language",
     mockNotice:
       "Prototype only: all fares, balances and transfers are simulated. No money moves.",
@@ -336,6 +337,9 @@ const en = {
     refundDigital: (m: string, method: string) => `Reverse ${m} to ${method}`,
     note: "Refunds are logged separately from gross fares. Settling a refund frees the seat.",
   },
+  scroll: {
+    hint: "Scroll down to see more",
+  },
   summary: {
     aria: "Shift summary",
     shift: (code: string) => `Shift · ${code}`,
@@ -366,13 +370,12 @@ const am: Dict = {
     mock: "ሙከራ",
     passenger: "ተሳፋሪ",
     redat: "ረዳት",
-    modeNav: "የመተግበሪያ ሁነታ",
     language: "ቋንቋ",
     mockNotice:
       "ሙከራ ብቻ፦ ሁሉም ክፍያዎች፣ ቀሪ ሂሳቦችና ዝውውሮች አስመሳይ ናቸው። ምንም ገንዘብ አይንቀሳቀስም።",
     money: (n: number) => `${num(n)} ብር`,
     seat: (n: number) => `ወንበር ${n}`,
-    stop: (name: string) => STOPS_AM[name] ?? name,
+    stop: (name: string) => STOPS_ETHIOPIC[name] ?? name,
     trip: (from: string, to: string) => `${from} → ${to}`,
     close: "ዝጋ",
   },
@@ -491,7 +494,7 @@ const am: Dict = {
     queued: (n: number) => `${n} ክፍያ በወረፋ ላይ፤ ሲገናኙ ይረጋገጣል`,
     topUp: "+100 ሙላ (ሙከራ)",
     simulate: "ያለኔትወርክ ሞክር",
-    reconnect: "እንደገና ተገናኝ",
+    reconnect: "በኢንተርኔት ለመጠቀም",
   },
   cta: {
     enterCode: "የታክሲ ኮድ ያስገቡ",
@@ -652,6 +655,9 @@ const am: Dict = {
     refundDigital: (m: string, method: string) => `${m} ወደ ${method} መልስ`,
     note: "ተመላሾች ከጠቅላላ ክፍያ ተለይተው ይመዘገባሉ። ተመላሽ ሲጠናቀቅ ወንበሩ ይለቀቃል።",
   },
+  scroll: {
+    hint: "ተጨማሪ ለማየት ወደ ታች ያንሸራትቱ",
+  },
   summary: {
     aria: "የፈረቃ ማጠቃለያ",
     shift: (code: string) => `ፈረቃ · ${code}`,
@@ -667,4 +673,38 @@ const am: Dict = {
   },
 };
 
-export const DICTS: Record<Lang, Dict> = { en, am };
+/**
+ * A locale that may leave any key out. Leaves (strings, functions, arrays)
+ * are replaced whole; objects are merged key by key.
+ */
+export type PartialDict<T = Dict> = {
+  [K in keyof T]?: T[K] extends string | readonly unknown[] | ((...args: never[]) => unknown)
+    ? T[K]
+    : PartialDict<T[K]>;
+};
+
+function isPlainObject(v: unknown): v is Record<string, unknown> {
+  return typeof v === "object" && v !== null && !Array.isArray(v);
+}
+
+/** Deep-merges a partial locale over English, so missing keys fall back safely. */
+export function withEnglishFallback(partial: PartialDict): Dict {
+  const merge = (base: Record<string, unknown>, over: Record<string, unknown>): Record<string, unknown> => {
+    const out: Record<string, unknown> = { ...base };
+    for (const [k, v] of Object.entries(over)) {
+      if (v === undefined) continue;
+      out[k] = isPlainObject(v) && isPlainObject(base[k]) ? merge(base[k], v) : v;
+    }
+    return out;
+  };
+  return merge(en as unknown as Record<string, unknown>, partial as Record<string, unknown>) as unknown as Dict;
+}
+
+export const DICTS: Record<Lang, Dict> = {
+  en,
+  am, // complete: typed as Dict, so a missing Amharic key fails the build
+  om: withEnglishFallback(om),
+  ti: withEnglishFallback(ti),
+  so: withEnglishFallback(so),
+  aa: withEnglishFallback(aa),
+};

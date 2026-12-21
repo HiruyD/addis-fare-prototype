@@ -6,8 +6,18 @@ import type { FareLanded } from "@/lib/shift-store";
 
 export type VoiceLang = "am-ET" | "en-US";
 
-/** Voice language that matches a UI language (the default for alerts). */
-export const VOICE_FOR: Record<Lang, VoiceLang> = { en: "en-US", am: "am-ET" };
+/**
+ * Default voice for each UI language. Browsers rarely ship Oromo, Tigrinya,
+ * Somali or Afar voices, so those default to English; the Redat can switch.
+ */
+export const VOICE_FOR: Record<Lang, VoiceLang> = {
+  en: "en-US",
+  am: "am-ET",
+  om: "en-US",
+  ti: "en-US",
+  so: "en-US",
+  aa: "en-US",
+};
 
 /** Fresh window: only announce fares that landed in the last few seconds. */
 const FRESH_MS = 5000;

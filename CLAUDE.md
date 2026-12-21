@@ -43,10 +43,20 @@ picker and the Redat manifest render `SEAT_TOP_ROW` + `SEAT_BODY_ROWS`:
 Change the layout only in `SEAT_TOP_ROW` / `SEAT_BODY_ROWS`. The shift store's storage key is
 versioned (`addis-fare:shift:v3`); bump it whenever a stored record's shape changes.
 
-## i18n: English / Amharic
+## i18n: six languages
 
-- **All UI copy lives in `lib/i18n.ts`.** `en` is the source; `am` is typed as
-  `Dict = typeof en`, so a missing or extra Amharic key fails `tsc`/`next build`.
+- **Languages:** English `en` (EN), Amharic `am` (አማ), Afaan Oromo `om` (OM),
+  Tigrinya `ti` (TI), Somali `so` (SO), Afar `aa` (AA). `LANG_INFO` in
+  `lib/i18n.ts` holds the order, chip code, native name and script.
+- **All UI copy lives in `lib/i18n.ts`** (entry point) and `lib/locales/*.ts`.
+  `en` is the source. `am` is typed as `Dict = typeof en`, so a missing or
+  extra Amharic key fails `tsc`/`next build`.
+- **Other locales are `PartialDict`s** merged over English with
+  `withEnglishFallback()`: a missing key shows English instead of crashing,
+  while misspelled keys or wrong value shapes still fail `tsc`.
+  `om`, `ti`, `so` carry core strings (drafts, need native review); `aa` is a
+  locale entry only and falls back to English until a native Afar translator
+  fills it in. Never machine-guess strings for a payment screen.
   No user-facing string literals in components, including `aria-label`,
   `placeholder`, `title`, `<option>` text, `confirm()` prompts and validation
   messages. Strings with values are functions: `t.cta.payVia(m, method)`.
@@ -59,7 +69,9 @@ versioned (`addis-fare:shift:v3`); bump it whenever a stored record's shape chan
   `t.common.seat(n)`. IDs, taxi codes and phone numbers stay as-is.
 - **Don't store translated strings in state.** Store raw values and translate at
   render (see the walk-in "recorded" message in `ChangeDrawer`).
-- **`<LangToggle />`** (EN | አማ) sits in the top bar (`ModeNav`) on every page.
+- **`<LangToggle />`** is a compact chip (globe + code) over a native
+  `<select>` listing each language in its own name; it sits in the top bar
+  (`ModeNav`) on every page and fits 390px.
   `<LangSync />` in the root layout sets `<html lang>` and renders the
   translated `<title>`, so pages export no static `title`.
 - **Voice alerts** build their text from `t.voice` for the *voice* language,
@@ -67,11 +79,22 @@ versioned (`addis-fare:shift:v3`); bump it whenever a stored record's shape chan
   one in the selector.
 - **Fonts.** `@fontsource-variable/noto-sans-ethiopic` is self-hosted
   (unicode-range scoped) and sits in the `--font-sans` stack in `globals.css`,
-  so Ge'ez glyphs render the same on every device. `:lang(am)` raises line
-  height for body text; form controls keep a uniform height.
+  so Ge'ez glyphs (Amharic, Tigrinya) render the same on every device.
+  `:lang(am)` / `:lang(ti)` raise line height for body text; form controls
+  keep a uniform height. Ethiopic stop display names live in
+  `lib/locales/stops.ts`; Latin-script locales show fixture names as-is.
 - **Fit on a 390px phone in both languages.** Let text wrap
   (`[overflow-wrap:anywhere]`, `flex-wrap`, `min-w-0`) rather than `truncate`
   for anything a user must read; Amharic strings are often longer.
+
+## Navigation and guidance
+
+- The top bar has **no Passenger / Redat switch** (people changed roles by
+  accident). Roles are chosen from the landing cards or by URL (`/passenger`,
+  `/redat`; `/weyala` redirects).
+- `<ScrollHint />` + `useMoreBelow()` show a calm "Scroll down to see more"
+  pill while content is hidden below **and** the person hasn't scrolled yet.
+  Used on the landing page, every passenger slide and the Redat page.
 
 ## Structure
 
@@ -82,8 +105,10 @@ app/
   passenger/page.tsx    → <PassengerApp/>
   redat/page.tsx        → <RedatApp/>
 components/
-  ModeNav.tsx           Brand, Passenger ⇄ Redat toggle, <LangToggle/>
-  LangToggle.tsx        EN | አማ radio switch
+  ModeNav.tsx           Top bar: brand + <LangToggle/> (no role switch)
+  LangToggle.tsx        Compact 6-language picker (native select)
+  ScrollHint.tsx        "Scroll down to see more" pill
+  useMoreBelow.ts       Hidden-content-below detector (useSyncExternalStore)
   LangSync.tsx          <html lang> + translated <title>
   HomeModes.tsx         Landing content
   ShiftSummaryBar.tsx   Live digital/cash totals, change due, pending fares
@@ -111,7 +136,8 @@ lib/
   routes.ts             Fixture helpers (forward trips) + SEAT_IDS + seat layout
   tariff.ts             Provisional brackets + internal stop km → quoteTrip()
   adjustments.ts        Extension / early drop-off math (pure)
-  i18n.ts               en / am dictionaries (Dict type), stop display names
+  i18n.ts               LANG_INFO, en / am dictionaries (Dict), fallback merge
+  locales/              om, ti, so, aa (PartialDict) + Ethiopic stop names
   useI18n.ts            useLang / useT / setLang (localStorage + cross-tab)
   format.ts             parseWholeBirr, formatTime, taxi-code & phone checks
   shift-store.ts        Client-side mock ledger (see below)

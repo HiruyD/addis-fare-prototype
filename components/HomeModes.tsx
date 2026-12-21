@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useT } from "@/lib/useI18n";
+import { ScrollHint } from "./ScrollHint";
 
 /** Landing page: mode picker (Passenger / Redat). */
 export function HomeModes() {
@@ -47,6 +48,7 @@ export function HomeModes() {
           </Link>
         ))}
       </div>
+      <ScrollHint target="window" placement="page" />
     </div>
   );
 }

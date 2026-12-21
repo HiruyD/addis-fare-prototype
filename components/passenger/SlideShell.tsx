@@ -1,6 +1,7 @@
 "use client";
 
-import { useRef, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
+import { ScrollHint } from "@/components/ScrollHint";
 import { useT } from "@/lib/useI18n";
 
 export const STEP_COUNT = 4;
@@ -26,6 +27,8 @@ export function SlideShell({
 }) {
   const t = useT();
   const startX = useRef<number | null>(null);
+  // The active slide is the scroll container the hint watches.
+  const [activeSlide, setActiveSlide] = useState<HTMLElement | null>(null);
   const shown = Math.min(step, STEP_COUNT - 1);
   const pct = Math.round(((shown + 1) / STEP_COUNT) * 100);
 
@@ -101,6 +104,7 @@ export function SlideShell({
           {slides.map((slide, i) => (
             <section
               key={i}
+              ref={i === step ? setActiveSlide : undefined}
               aria-roledescription="slide"
               aria-label={t.shell.stepOf(i + 1, slides.length)}
               aria-hidden={i !== step}
@@ -111,6 +115,7 @@ export function SlideShell({
             </section>
           ))}
         </div>
+        <ScrollHint target={activeSlide} placement="container" />
       </div>
 
       {/* Primary action */}

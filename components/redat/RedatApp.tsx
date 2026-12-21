@@ -13,6 +13,7 @@ import {
   weraj,
 } from "@/lib/shift-store";
 import { useLang, useT } from "@/lib/useI18n";
+import { ScrollHint } from "@/components/ScrollHint";
 import { ChangeDrawer } from "./ChangeDrawer";
 import { SeatManifest, type SeatAction } from "./SeatManifest";
 import { SoundboxBanner } from "./SoundboxBanner";
@@ -210,6 +211,7 @@ export function RedatApp() {
       </div>
 
       <ChangeDrawer open={drawerOpen} onClose={() => setDrawerOpen(false)} initialSeat={drawerSeat} />
+      {!drawerOpen && <ScrollHint target="window" placement="page" />}
     </div>
   );
 }
