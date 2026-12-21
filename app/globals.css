@@ -11,13 +11,14 @@
     "Kefa", sans-serif;
 }
 
-/* Ethiopic script needs a little more line height to stay legible. */
-:lang(am) {
+/* Ethiopic script (Amharic, Tigrinya) needs a little more line height. */
+:lang(am),
+:lang(ti) {
   line-height: 1.6;
 }
 
 /* …but keep form controls at a uniform height in both languages. */
-:lang(am) :is(input, select, button) {
+:is(:lang(am), :lang(ti)) :is(input, select, button) {
   line-height: 1.25;
 }
 
