@@ -7,6 +7,7 @@ import { useT } from "@/lib/useI18n";
 import { Panel } from "./SlideShell";
 
 const RECENT_CODES = ["AA-4182", "ADD-1042"];
+const DEFAULT_SCAN_CODE = "AA-4182";
 
 /** Step 01: scan the taxi's QR (simulated) or type its code. */
 export function BoardTaxiStep({
@@ -14,11 +15,14 @@ export function BoardTaxiStep({
   onDraft,
   boardedCode,
   onScanned,
+  scanCode = DEFAULT_SCAN_CODE,
 }: {
   draft: string;
   onDraft: (v: string) => void;
   boardedCode: string | null;
   onScanned: (code: string) => void;
+  /** The plate on the simulated QR (the shared demo taxi's, when joined). */
+  scanCode?: string;
 }) {
   const t = useT();
   const [scanning, setScanning] = useState(false);
@@ -29,7 +33,7 @@ export function BoardTaxiStep({
     setScanning(true);
     setTimeout(() => {
       setScanning(false);
-      onScanned("AA-4182");
+      onScanned(scanCode);
     }, 1100);
   }
 
@@ -52,9 +56,9 @@ export function BoardTaxiStep({
 
         {/* QR plate */}
         <span className="absolute left-1/2 top-1/2 grid -translate-x-1/2 -translate-y-1/2 place-items-center gap-1 rounded-md bg-white p-2 shadow-lg">
-          <MockQR seed="AA-4182" size={96} label={t.board.qrAria} />
+          <MockQR seed={scanCode} size={96} label={t.board.qrAria} />
           <span className="font-mono text-[11px] font-bold tracking-wider text-slate-900">
-            AA-4182
+            {scanCode}
           </span>
         </span>
 
@@ -95,7 +99,7 @@ export function BoardTaxiStep({
       {invalid && <p className="mt-1 text-xs text-rose-600">{t.board.invalid}</p>}
       <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-slate-500">
         {t.board.recent}
-        {RECENT_CODES.map((c) => (
+        {[scanCode, ...RECENT_CODES.filter((c) => c !== scanCode)].map((c) => (
           <button
             key={c}
             type="button"

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useT } from "@/lib/useI18n";
 import { ScrollHint } from "./ScrollHint";
+import { DemoTaxiPicker } from "./demo/DemoTaxiPicker";
 
 /** Landing page: mode picker (Passenger / Redat). */
 export function HomeModes() {
@@ -32,6 +33,7 @@ export function HomeModes() {
         </h1>
         <p className="max-w-2xl text-lg leading-relaxed text-slate-600">{t.home.intro}</p>
       </div>
+      <DemoTaxiPicker />
       <div className="grid gap-4 sm:grid-cols-2">
         {modes.map((m) => (
           <Link

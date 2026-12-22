@@ -19,15 +19,23 @@ export function ReceiptPanel({
   fares,
   change,
   queuedIds,
+  notice,
 }: {
   fares: FareIntent[];
   change: CashChangeRecord | undefined;
   queuedIds: string[];
+  /** Shown above the receipt, e.g. when a shared-taxi booking was refused. */
+  notice?: string | null;
 }) {
   const t = useT();
   const shift = useShift();
   const [editing, setEditing] = useState<{ fareId: string; mode: "extend" | "early" } | null>(null);
-  if (fares.length === 0) return null;
+  const noticeEl = notice ? (
+    <p role="alert" className="mb-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+      {notice}
+    </p>
+  ) : null;
+  if (fares.length === 0) return noticeEl;
   const first = fares[0];
   const total = fares.reduce((a, f) => a + f.amountETB, 0);
   const status = overall(t, fares, queuedIds);
