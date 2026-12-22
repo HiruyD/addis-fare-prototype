@@ -1,8 +1,34 @@
 "use client";
 
 import type { SeatId, SeatState } from "@/lib/contracts";
-import { SEAT_BODY_ROWS, SEAT_TOP_ROW } from "@/lib/routes";
+import { MinibusCabin } from "@/components/MinibusCabin";
+import { SeatIcon } from "@/components/SeatIcon";
+import { SeatLegend } from "@/components/SeatLegend";
 import { useT } from "@/lib/useI18n";
+
+const LOOK = {
+  available: {
+    ink: "text-slate-800",
+    cushion: "border-seat-outline bg-seat-open group-hover:border-blue-700",
+    back: "border-seat-outline bg-seat-open-back group-hover:border-blue-700",
+  },
+  selected: {
+    ink: "text-white",
+    cushion: "border-seat-selected-back bg-seat-selected",
+    back: "border-seat-selected-back bg-seat-selected-back",
+  },
+  occupied: {
+    ink: "text-slate-700",
+    cushion: "border-slate-300 bg-seat-taken",
+    back: "border-slate-300 bg-seat-taken-back",
+  },
+} as const;
+
+const LEGEND = {
+  available: { cushion: "border-seat-outline bg-seat-open", back: "bg-seat-open-back" },
+  selected: { cushion: "border-seat-selected-back bg-seat-selected", back: "bg-seat-selected-back" },
+  occupied: { cushion: "border-slate-300 bg-seat-taken", back: "bg-seat-taken-back" },
+} as const;
 
 /** Step 03: full-screen multi-select seat map (15 seats, back row of 4). */
 export function SeatStep({
@@ -22,32 +48,32 @@ export function SeatStep({
   const occupied = new Set(seats.filter((s) => s.status !== "empty").map((s) => s.seatId));
   const total = fareETB !== null ? fareETB * selected.length : null;
 
-  function seatButton(cell: SeatId, shape: string) {
-    const taken = occupied.has(cell);
-    const isSel = selected.includes(cell);
-    const state = taken ? t.seats.occupied : isSel ? t.seats.selected : t.seats.available;
+  function seatButton(id: SeatId) {
+    const state = occupied.has(id) ? "occupied" : selected.includes(id) ? "selected" : "available";
+    const look = LOOK[state];
     return (
       <button
-        key={cell}
         type="button"
-        disabled={taken}
-        onClick={() => onToggle(cell)}
-        aria-pressed={isSel}
-        aria-label={t.seats.seatAria(cell, state)}
-        className={`relative ${shape} rounded-xl border-2 border-b-[5px] text-base font-semibold tabular-nums transition active:translate-y-px ${
-          taken
-            ? "cursor-not-allowed border-slate-200 bg-slate-200 text-slate-400"
-            : isSel
-              ? "border-blue-900 bg-blue-700 text-white"
-              : "border-slate-300 bg-white text-slate-800 hover:border-blue-400"
-        }`}
+        disabled={state === "occupied"}
+        onClick={() => onToggle(id)}
+        aria-pressed={state === "selected"}
+        aria-label={t.seats.seatAria(id, t.seats[state])}
+        className={`group flex h-full w-full min-w-0 flex-col transition focus-visible:rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 enabled:active:scale-[0.97] disabled:cursor-not-allowed ${look.ink}`}
       >
-        {cell}
-        {isSel && (
-          <span className="absolute -right-1.5 -top-1.5 grid size-4 place-items-center rounded-full bg-white text-[10px] text-blue-800 ring-2 ring-blue-700">
-            ✓
+        <span
+          className={`relative mx-0.5 flex w-[calc(100%-4px)] flex-1 items-center justify-center gap-0.5 rounded-t-xl border-[1.5px] border-b-0 transition-colors ${look.cushion}`}
+        >
+          {state === "occupied" && <RiderFromAbove />}
+          <span
+            className={`relative tabular-nums ${state === "occupied" ? "text-sm font-semibold" : "text-lg font-bold leading-5"}`}
+          >
+            {id}
           </span>
-        )}
+          {state === "selected" && <SeatIcon name="check" className="size-3.5" strokeWidth={3.2} />}
+        </span>
+        <span
+          className={`h-[13px] w-full rounded-b-[14px] rounded-t-md border-[1.5px] transition-colors ${look.back}`}
+        />
       </button>
     );
   }
@@ -62,37 +88,26 @@ export function SeatStep({
         </p>
       </div>
 
-      <div className="mx-auto mt-4 w-full max-w-[17rem] flex-1 rounded-[1.75rem] border-2 border-slate-300 bg-slate-50 p-3">
-        <div className="@container flex flex-col gap-2.5">
-          {/* Top row: Driver, 1, 2 in three equal 1fr tracks, with a 16px
-              spacer after the driver and 8px between seats 1 and 2. Height
-              matches one body seat: (container width − 3 × 10px gaps) / 4. */}
-          <div className="grid h-[calc((100cqw-30px)/4)] grid-cols-[minmax(0,1fr)_1rem_minmax(0,1fr)_0.5rem_minmax(0,1fr)]">
-            <span className="grid place-items-center rounded-xl border border-slate-300 bg-slate-200/70 text-[10px] font-medium leading-tight text-slate-500">
-              <SteeringIcon />
-              {t.seats.driver}
-            </span>
-            <span aria-hidden />
-            {seatButton(SEAT_TOP_ROW[1], "")}
-            <span aria-hidden />
-            {seatButton(SEAT_TOP_ROW[2], "")}
-          </div>
-
-          {/* Rows 2–5 (3–5, 6–8, 9–11, 12–15): unchanged 4-column grid. */}
-          <div className="grid grid-cols-4 gap-2.5">
-            {SEAT_BODY_ROWS.flat().map((cell, i) =>
-              cell === null ? <span key={`gap${i}`} aria-hidden /> : seatButton(cell, "aspect-square"),
-            )}
-          </div>
-        </div>
+      <div className="mt-3 flex-1">
+        <MinibusCabin
+          variant="passenger"
+          frontLabel={t.manifest.front}
+          driverLabel={t.seats.driver}
+          plate={taxiCode}
+          renderSeat={seatButton}
+        />
       </div>
 
-      <ul className="mt-4 flex flex-wrap justify-center gap-x-4 gap-y-1 text-xs text-slate-600">
-        <Legend className="border-slate-300 bg-white" label={t.seats.available} />
-        <Legend className="border-blue-900 bg-blue-700" label={t.seats.selected} />
-        <Legend className="border-slate-200 bg-slate-200" label={t.seats.occupied} />
-      </ul>
-      <p className="mt-2 text-center text-sm font-medium text-slate-800" aria-live="polite">
+      <SeatLegend
+        className="mt-3 justify-center"
+        items={(["available", "selected", "occupied"] as const).map((k) => ({
+          key: k,
+          label: t.seats[k],
+          cushion: LEGEND[k].cushion,
+          back: LEGEND[k].back,
+        }))}
+      />
+      <p className="mt-1.5 text-center text-sm font-medium text-slate-800" aria-live="polite">
         {selected.length === 0
           ? t.seats.tapSeats
           : t.seats.selectedCount(selected.length, total !== null ? t.common.money(total) : "—")}
@@ -101,21 +116,16 @@ export function SeatStep({
   );
 }
 
-function Legend({ className, label }: { className: string; label: string }) {
+/** A taken seat shows a rider from above, so it never relies on colour alone. */
+function RiderFromAbove() {
   return (
-    <li className="flex items-center gap-1.5">
-      <span className={`size-3.5 rounded border-2 ${className}`} aria-hidden />
-      {label}
-    </li>
-  );
-}
-
-function SteeringIcon() {
-  return (
-    <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth={1.8} aria-hidden>
-      <circle cx="12" cy="12" r="9" />
-      <circle cx="12" cy="12" r="2" />
-      <path d="M3.5 10h17M12 14v7" />
+    <svg
+      viewBox="0 0 40 32"
+      className="absolute inset-x-0 bottom-0 mx-auto max-h-[96%] w-[86%] fill-seat-taken-back"
+      aria-hidden
+    >
+      <path d="M3 24c0-8 7-12 17-12s17 4 17 12c0 3-2 5-5 5H8c-3 0-5-2-5-5Z" />
+      <circle cx="20" cy="13" r="9" className="stroke-seat-taken" strokeWidth={2} />
     </svg>
   );
 }

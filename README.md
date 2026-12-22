@@ -1,4 +1,4 @@
-# Addis Fare Prototype
+# iRedat Prototype
 
 A clickable prototype for an Apple Pay-like Addis Ababa minibus taxi fare experience. Passengers will be able to select a route and seat, see a fare, and simulate payment with Telebirr, CBE/mobile banking, a bank QR code, or cash with digital change. A Redat (ረዳት) crew view shows the 15-seat manifest and payment states. The whole app switches between English and Amharic with the EN | አማ toggle. **All fares and payments are mock data; this project does not move money.**
 
