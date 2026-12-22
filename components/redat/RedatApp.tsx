@@ -1,13 +1,15 @@
 "use client";
 
-import { useState } from "react";
-import type { FareIntent, SeatId, SeatState } from "@/lib/contracts";
-import { getRoute, SEAT_IDS } from "@/lib/routes";
+import { useRef, useState } from "react";
+import type { BonusSeatId, FareIntent, SeatId, SeatState } from "@/lib/contracts";
+import { BASE_SEAT_IDS, getRoute } from "@/lib/routes";
 import {
   computeTotals,
   fareForSeat,
   resetShift,
+  hideBonusSeat,
   restoreSeat,
+  revealBonusSeat,
   settleFare,
   useShift,
   weraj,
@@ -52,6 +54,9 @@ export function RedatApp() {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [drawerSeat, setDrawerSeat] = useState<SeatId | null>(null);
   const [undo, setUndo] = useState<SeatState | null>(null);
+  // Bonus seat that couldn't be hidden because it's in use (brief notice).
+  const [blockedBonus, setBlockedBonus] = useState<BonusSeatId | null>(null);
+  const blockedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const fareBySeat = new Map<SeatId, FareIntent>();
   for (const s of shift.seats) {
@@ -73,6 +78,14 @@ export function RedatApp() {
     } else if (a.kind === "review") {
       setDrawerSeat(null);
       setDrawerOpen(true);
+    } else if (a.kind === "reveal_bonus") {
+      revealBonusSeat(a.seatId);
+    } else if (a.kind === "hide_bonus") {
+      if (!hideBonusSeat(a.seatId)) {
+        setBlockedBonus(a.seatId);
+        if (blockedTimer.current) clearTimeout(blockedTimer.current);
+        blockedTimer.current = setTimeout(() => setBlockedBonus(null), 4500);
+      }
     } else {
       setDrawerSeat(a.seatId);
       setDrawerOpen(true);
@@ -93,7 +106,7 @@ export function RedatApp() {
             </span>
           </h1>
           <p className="text-sm text-slate-500">
-            {t.redat.occupied(occupied, SEAT_IDS.length, totals.pendingFaresCount)}
+            {t.redat.occupied(occupied, BASE_SEAT_IDS.length + shift.bonusVisible.length, totals.pendingFaresCount)}
           </p>
         </div>
 
@@ -163,7 +176,13 @@ export function RedatApp() {
       <SoundboxBanner landed={shift.lastLanded} />
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,560px)_1fr]">
-        <SeatManifest taxiCode={shift.taxiCode} seats={shift.seats} fareBySeat={fareBySeat} onAction={onAction} />
+        <SeatManifest
+          taxiCode={shift.taxiCode}
+          seats={shift.seats}
+          bonusVisible={shift.bonusVisible}
+          fareBySeat={fareBySeat}
+          onAction={onAction}
+        />
 
         <div className="space-y-4">
           {undo && (
@@ -211,7 +230,17 @@ export function RedatApp() {
       </div>
 
       <ChangeDrawer open={drawerOpen} onClose={() => setDrawerOpen(false)} initialSeat={drawerSeat} />
-      {!drawerOpen && <ScrollHint target="window" placement="page" />}
+      {blockedBonus && (
+        <div className="pointer-events-none fixed inset-x-0 bottom-20 z-30 flex justify-center px-4 sm:bottom-28">
+          <p
+            role="alert"
+            className="max-w-md rounded-xl bg-slate-950 px-4 py-2.5 text-center text-sm font-medium text-white shadow-lg"
+          >
+            {t.bonus.blocked(t.common.seatLabel(blockedBonus))}
+          </p>
+        </div>
+      )}
+      {!drawerOpen && !blockedBonus && <ScrollHint target="window" placement="page" />}
     </div>
   );
 }

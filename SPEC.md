@@ -13,7 +13,7 @@ The minibus crew member who collects fares and manages seats is the **Redat (ረ
 - ETB fields are JSON numbers representing **whole birr** (integers); no currency symbols, decimal strings, or floating point amounts. All ETB fields are nonnegative except `amountDeltaETB`, which is signed. `amountETB` and `fareAmountETB` must be positive; `cashReceivedETB >= fareAmountETB`; `changeDueETB = cashReceivedETB - fareAmountETB`.
 - Stops are identified by their **stop name** exactly as in `data/mock-routes.json` (e.g. `"Edna Mall"`). `originStop`, `destinationStop`, `fromStopId` and `toStopId` all hold stop names.
 - **Distances are internal.** Kilometres are never part of a wire record and are never shown in the UI; see *Routes and provisional tariff* below.
-- `seatId` is a JSON integer from **1 through 15**, inclusive. A taxi has 15 passenger seats, laid out as: driver + seats 1–2 in the front row; rows of three (3–5, 6–8, 9–11); and a back row of four (12–15). The Passenger seat picker and the Redat (ረዳት) manifest render these same IDs in that layout.
+- `seatId` is either a JSON integer from **1 through 15** (the fixed seats) or the JSON string **`"B1"`** or **`"B2"`** (optional bonus seats, see *Bonus seats* below). Fixed layout: driver + seats 1–2 in the front row; rows of three (3–5, 6–8, 9–11); a back row of four (12–15). The Passenger seat picker and the Redat (ረዳት) manifest render these same IDs in that layout.
 - `createdAt` is a UTC ISO 8601 timestamp string, e.g. `"2026-12-21T12:00:00.000Z"`.
 - `destinationStop` on `SeatState` is `null` when the seat is empty; otherwise it is a stop name from the selected route. JSON `null` is explicit, not an omitted key.
 - `recipientPhone` is a string (mock Ethiopian E.164 format such as `"+251900000000"`). Never send real change or store actual customer data in this prototype.
@@ -21,7 +21,9 @@ The minibus crew member who collects fares and manages seats is the **Redat (ረ
 ## Shared objects
 
 ```ts
-type SeatId = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15;
+type BaseSeatId = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15;
+type BonusSeatId = "B1" | "B2";
+type SeatId = BaseSeatId | BonusSeatId;
 
 interface FareIntent {
   id: string;
@@ -78,6 +80,22 @@ A paid `FareIntent` is **immutable**: `originStop`, `destinationStop`, `amountET
 - If the new trip has no provisional rate (see the gap below), the change is blocked.
 - Gross takings = paid fares + settled extensions. Settled refunds are reported **separately**, never netted into gross fares.
 - `SeatState.destinationStop` follows the current destination.
+
+### Bonus seats (B1 / B2)
+
+Two optional overflow seats sit in the aisle strip beside the sliding door, between seat 2 and seat 15:
+
+| Seat | Position | Facing | Label (EN, OM, SO, AA) | Label (አማ, TI) |
+| --- | --- | --- | --- | --- |
+| `"B1"` | behind seat 2, beside seat 5 | **backward** (seat drawn rotated 180°; label stays upright) | B1 | ት 1 |
+| `"B2"` | in front of seat 15, beside seat 11 | forward | B2 | ት 2 |
+
+ት stands for ትርፍ ("extra"). Labels are display-only; the wire value is always `"B1"` / `"B2"`.
+
+- **Hidden by default.** The Redat reveals a bonus seat by tapping its empty aisle zone on `/redat`, and hides an empty one by tapping it again. Which bonus seats are revealed is taxi/shift state (`bonusVisible: ("B1" | "B2")[]` in the prototype store), not a field of any wire record.
+- **Once revealed, a bonus seat is an ordinary seat.** It is booked with the same `FareIntent` (one per seat), appears in `SeatState`, and supports cash change, extensions, early-drop-off refunds and shift totals exactly like seats 1–15. Walk-in cash fares for bonus seats use the Redat drawer.
+- **Hidden bonus seats can't be booked.** Creating a `FareIntent` for a hidden bonus seat is refused, and Passenger Slide 03 only draws revealed bonus seats.
+- **Hiding is guarded.** A bonus seat cannot be hidden while it is in use: its `SeatState.status` is not `empty` (a rider, or a pending or offline-queued booking), or one of its fares has an adjustment in `pending_redat`. The UI keeps it visible and shows a notice to clear or settle it first.
 
 ## Routes and provisional tariff
 

@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
-import type { SeatId } from "@/lib/contracts";
-import { SEAT_BODY_ROWS, SEAT_TOP_ROW } from "@/lib/routes";
+import type { BonusSeatId, SeatId } from "@/lib/contracts";
+import { BONUS_SEAT_SLOTS, SEAT_BODY_ROWS, SEAT_TOP_ROW } from "@/lib/routes";
 import { SeatIcon } from "./SeatIcon";
 
 type Variant = "passenger" | "redat";
@@ -44,6 +44,7 @@ export function MinibusCabin({
   driverLabel,
   plate,
   renderSeat,
+  renderBonus,
 }: {
   variant: Variant;
   frontLabel: string;
@@ -51,6 +52,11 @@ export function MinibusCabin({
   driverLabel: string;
   plate?: string;
   renderSeat: (id: SeatId) => ReactNode;
+  /**
+   * Draws a bonus seat (B1 / B2) over its aisle cell, or returns `null` to
+   * leave the aisle empty. B1 faces backward; B2 faces forward.
+   */
+  renderBonus?: (id: BonusSeatId, facing: "forward" | "backward") => ReactNode;
 }) {
   const [, seatOne, seatTwo] = SEAT_TOP_ROW;
   return (
@@ -127,6 +133,20 @@ export function MinibusCabin({
               <span className="absolute bottom-[12%] left-0.5 h-5.5 w-1 rounded-sm bg-white" />
             </span>
           </span>
+          {/* Optional bonus seats, drawn over the aisle strip when present. */}
+          {renderBonus &&
+            BONUS_SEAT_SLOTS.map((slot) => {
+              const node = renderBonus(slot.id, slot.facing);
+              return node ? (
+                <div
+                  key={slot.id}
+                  className={`relative z-10 grid min-w-0 ${variant === "passenger" ? "aspect-square" : ""}`}
+                  style={{ gridRow: slot.row + 1, gridColumn: 4 }}
+                >
+                  {node}
+                </div>
+              ) : null;
+            })}
           {SEAT_BODY_ROWS.flatMap((row, r) =>
             row.map((id, c) =>
               id === null ? null : (

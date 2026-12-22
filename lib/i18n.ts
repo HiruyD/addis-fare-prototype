@@ -11,12 +11,14 @@
 import { aa } from "@/lib/locales/aa";
 import { om } from "@/lib/locales/om";
 import { so } from "@/lib/locales/so";
+import { seatLabelEthiopic, seatLabelLatin } from "@/lib/locales/seats";
 import { STOPS_ETHIOPIC } from "@/lib/locales/stops";
 import { ti } from "@/lib/locales/ti";
 import type {
   FareStatus,
   PaymentMethod,
   PayoutMethod,
+  SeatId,
   SeatStatus,
 } from "@/lib/contracts";
 
@@ -53,7 +55,9 @@ const en = {
     mockNotice:
       "Prototype only: all fares, balances and transfers are simulated. No money moves.",
     money: (n: number) => `${num(n)} ETB`,
-    seat: (n: number) => `Seat ${n}`,
+    seat: (id: SeatId) => `Seat ${seatLabelLatin(id)}`,
+    /** Short label drawn on the seat itself: 1–15, B1, B2. */
+    seatLabel: (id: SeatId) => seatLabelLatin(id),
     stop: (name: string) => name,
     trip: (from: string, to: string) => `${from} → ${to}`,
     close: "Close",
@@ -139,15 +143,15 @@ const en = {
     available: "Available",
     selected: "Selected",
     occupied: "Occupied",
-    seatAria: (n: number, state: string) => `Seat ${n}, ${state}`,
+    seatAria: (id: SeatId, state: string) => `Seat ${seatLabelLatin(id)}, ${state}`,
     tapSeats: "Tap one or more seats",
     selectedCount: (n: number, total: string) =>
       `${n} seat${n === 1 ? "" : "s"} selected (${total})`,
   },
   pay: {
     title: "Review & Pay",
-    seatsSummary: (n: number, list: number[]) =>
-      `${n} seat${n === 1 ? "" : "s"}${list.length ? ` (Seat ${list.join(", ")})` : ""}`,
+    seatsSummary: (n: number, list: SeatId[]) =>
+      `${n} seat${n === 1 ? "" : "s"}${list.length ? ` (Seat ${list.map(seatLabelLatin).join(", ")})` : ""}`,
     times: (n: number, m: string) => `${n} × ${m}`,
     agree: (m: string) => `I agree to the listed tariff of ${m}`,
     agreeNote: "Provisional illustrative tariff, pending the live tariff service. Not an official fare.",
@@ -226,8 +230,8 @@ const en = {
     noAmharicVoice:
       "No Amharic voice is installed in this browser, so it reads the Amharic text with its default voice. Preview:",
     noSpeech: "This browser has no speech support; the visual alert still works.",
-    dropped: (seat: number, dest: string | null) =>
-      `Drop-off · seat ${seat} is free${dest ? ` (${dest})` : ""}`,
+    dropped: (seat: SeatId, dest: string | null) =>
+      `Drop-off · seat ${seatLabelLatin(seat)} is free${dest ? ` (${dest})` : ""}`,
     undo: "Undo",
     howTitle: "How to use",
     how: [
@@ -274,14 +278,14 @@ const en = {
     cashMustCover: "Cash must cover the fare",
     enterPhone: "Enter a mock +251 number",
     record: "Record cash fare",
-    recorded: (seat: number, m: string) => `Seat ${seat}: ${m} cash recorded`,
+    recorded: (seat: SeatId, m: string) => `Seat ${seatLabelLatin(seat)}: ${m} cash recorded`,
     payoutsTitle: "Change payouts",
     noChange: "No change owed yet.",
     sent: "Marked sent (mock)",
     send: "Send (simulated)",
     acceptFirst: "Accept the cash first",
-    breakdown: (cash: string, fare: string, seat: number, payout: string) =>
-      `${cash} − ${fare} · seat ${seat} · ${payout}`,
+    breakdown: (cash: string, fare: string, seat: SeatId, payout: string) =>
+      `${cash} − ${fare} · seat ${seatLabelLatin(seat)} · ${payout}`,
   },
   voice: {
     /** Spoken text; also shown as a preview. Methods are spelled for TTS. */
@@ -291,8 +295,8 @@ const en = {
       bank_qr: "mobile banking",
       cash: "cash",
     } satisfies Record<PaymentMethod, string>,
-    announce: (amount: number, method: string, seat: number, dest: string) =>
-      `${amount} birr received by ${method}. Seat ${seat}, to ${dest}.`,
+    announce: (amount: number, method: string, seat: SeatId, dest: string) =>
+      `${amount} birr received by ${method}. Seat ${seatLabelLatin(seat)}, to ${dest}.`,
   },
   trip: {
     title: "Change your trip",
@@ -330,8 +334,8 @@ const en = {
     badgeRefund: (m: string) => `Refund ${m}`,
     hint: "Tap · review",
     title: "Trip changes",
-    extensionRow: (seat: number, from: string, to: string) => `Seat ${seat} · extends ${from} → ${to}`,
-    refundRow: (seat: number, to: string, from: string) => `Seat ${seat} · got off at ${to} (booked to ${from})`,
+    extensionRow: (seat: SeatId, from: string, to: string) => `Seat ${seatLabelLatin(seat)} · extends ${from} → ${to}`,
+    refundRow: (seat: SeatId, to: string, from: string) => `Seat ${seatLabelLatin(seat)} · got off at ${to} (booked to ${from})`,
     acceptCash: (m: string) => `Accept ${m} cash`,
     refundCash: (m: string) => `Pay ${m} cash`,
     refundDigital: (m: string, method: string) => `Reverse ${m} to ${method}`,
@@ -339,6 +343,14 @@ const en = {
   },
   scroll: {
     hint: "Scroll down to see more",
+  },
+  bonus: {
+    name: "Bonus seat",
+    reveal: (label: string) => `Show bonus seat ${label}`,
+    hide: (label: string) => `Hide bonus seat ${label}`,
+    hintReveal: "+ Bonus seat",
+    hintHide: "Tap · hide",
+    blocked: (label: string) => `Bonus seat ${label} is in use. Clear or settle it before hiding.`,
   },
   summary: {
     aria: "Shift summary",
@@ -374,7 +386,8 @@ const am: Dict = {
     mockNotice:
       "ሙከራ ብቻ፦ ሁሉም ክፍያዎች፣ ቀሪ ሂሳቦችና ዝውውሮች አስመሳይ ናቸው። ምንም ገንዘብ አይንቀሳቀስም።",
     money: (n: number) => `${num(n)} ብር`,
-    seat: (n: number) => `ወንበር ${n}`,
+    seat: (id: SeatId) => `ወንበር ${seatLabelEthiopic(id)}`,
+    seatLabel: (id: SeatId) => seatLabelEthiopic(id),
     stop: (name: string) => STOPS_ETHIOPIC[name] ?? name,
     trip: (from: string, to: string) => `${from} → ${to}`,
     close: "ዝጋ",
@@ -460,14 +473,14 @@ const am: Dict = {
     available: "ክፍት",
     selected: "የተመረጠ",
     occupied: "የተያዘ",
-    seatAria: (n: number, state: string) => `ወንበር ${n}፣ ${state}`,
+    seatAria: (id: SeatId, state: string) => `ወንበር ${seatLabelEthiopic(id)}፣ ${state}`,
     tapSeats: "አንድ ወይም ከዚያ በላይ ወንበር ይንኩ",
     selectedCount: (n: number, total: string) => `${n} ወንበር ተመርጧል (${total})`,
   },
   pay: {
     title: "ዋጋውን አረጋግጠው ይክፈሉ",
-    seatsSummary: (n: number, list: number[]) =>
-      `${n} ወንበር${list.length ? ` (ወንበር ${list.join("፣ ")})` : ""}`,
+    seatsSummary: (n: number, list: SeatId[]) =>
+      `${n} ወንበር${list.length ? ` (ወንበር ${list.map(seatLabelEthiopic).join("፣ ")})` : ""}`,
     times: (n: number, m: string) => `${n} × ${m}`,
     agree: (m: string) => `በተገለጸው የ${m} ታሪፍ እስማማለሁ`,
     agreeNote: "ጊዜያዊ ምሳሌያዊ ታሪፍ ነው፤ የቀጥታ ታሪፍ አገልግሎት እስኪገናኝ ድረስ ይፋዊ አይደለም።",
@@ -545,8 +558,8 @@ const am: Dict = {
     noAmharicVoice:
       "በዚህ አሳሽ የአማርኛ ድምፅ አልተጫነም፤ ስለዚህ ጽሑፉን በነባሪ ድምፅ ያነባል። ቅድመ እይታ፦",
     noSpeech: "ይህ አሳሽ የድምፅ ንባብ አይደግፍም፤ የሚታየው ማሳወቂያ ግን ይሰራል።",
-    dropped: (seat: number, dest: string | null) =>
-      `ወራጅ · ወንበር ${seat} ተለቋል${dest ? ` (${dest})` : ""}`,
+    dropped: (seat: SeatId, dest: string | null) =>
+      `ወራጅ · ወንበር ${seatLabelEthiopic(seat)} ተለቋል${dest ? ` (${dest})` : ""}`,
     undo: "ቀልብስ",
     howTitle: "አጠቃቀም",
     how: [
@@ -593,14 +606,14 @@ const am: Dict = {
     cashMustCover: "ገንዘቡ ክፍያውን መሸፈን አለበት",
     enterPhone: "አስመሳይ +251 ቁጥር ያስገቡ",
     record: "ጥሬ ክፍያ መዝግብ",
-    recorded: (seat: number, m: string) => `ወንበር ${seat}፦ ${m} ጥሬ ክፍያ ተመዝግቧል`,
+    recorded: (seat: SeatId, m: string) => `ወንበር ${seatLabelEthiopic(seat)}፦ ${m} ጥሬ ክፍያ ተመዝግቧል`,
     payoutsTitle: "የመልስ ክፍያዎች",
     noChange: "እስካሁን የሚመለስ መልስ የለም።",
     sent: "ተልኳል (ሙከራ)",
     send: "ላክ (አስመሳይ)",
     acceptFirst: "መጀመሪያ ገንዘቡን ይቀበሉ",
-    breakdown: (cash: string, fare: string, seat: number, payout: string) =>
-      `${cash} − ${fare} · ወንበር ${seat} · ${payout}`,
+    breakdown: (cash: string, fare: string, seat: SeatId, payout: string) =>
+      `${cash} − ${fare} · ወንበር ${seatLabelEthiopic(seat)} · ${payout}`,
   },
   voice: {
     method: {
@@ -609,8 +622,8 @@ const am: Dict = {
       bank_qr: "በሞባይል ባንኪንግ",
       cash: "በጥሬ ገንዘብ",
     },
-    announce: (amount: number, method: string, seat: number, dest: string) =>
-      `${amount} ብር ${method} ተከፍሏል። ወንበር ${seat}። ወደ ${dest}።`,
+    announce: (amount: number, method: string, seat: SeatId, dest: string) =>
+      `${amount} ብር ${method} ተከፍሏል። ወንበር ${seatLabelEthiopic(seat)}። ወደ ${dest}።`,
   },
   trip: {
     title: "ጉዞዎን ይቀይሩ",
@@ -648,8 +661,8 @@ const am: Dict = {
     badgeRefund: (m: string) => `ተመላሽ ${m}`,
     hint: "ንካ · ተመልከት",
     title: "የጉዞ ለውጦች",
-    extensionRow: (seat: number, from: string, to: string) => `ወንበር ${seat} · ${from} → ${to} ያራዝማል`,
-    refundRow: (seat: number, to: string, from: string) => `ወንበር ${seat} · ${to} ላይ ወርዷል (የተያዘው እስከ ${from})`,
+    extensionRow: (seat: SeatId, from: string, to: string) => `ወንበር ${seatLabelEthiopic(seat)} · ${from} → ${to} ያራዝማል`,
+    refundRow: (seat: SeatId, to: string, from: string) => `ወንበር ${seatLabelEthiopic(seat)} · ${to} ላይ ወርዷል (የተያዘው እስከ ${from})`,
     acceptCash: (m: string) => `${m} ጥሬ ተቀበል`,
     refundCash: (m: string) => `${m} በጥሬ ክፈል`,
     refundDigital: (m: string, method: string) => `${m} ወደ ${method} መልስ`,
@@ -657,6 +670,14 @@ const am: Dict = {
   },
   scroll: {
     hint: "ተጨማሪ ለማየት ወደ ታች ያንሸራትቱ",
+  },
+  bonus: {
+    name: "ትርፍ ወንበር",
+    reveal: (label: string) => `ትርፍ ወንበር ${label} አሳይ`,
+    hide: (label: string) => `ትርፍ ወንበር ${label} ደብቅ`,
+    hintReveal: "+ ትርፍ ወንበር",
+    hintHide: "ንካ · ደብቅ",
+    blocked: (label: string) => `ትርፍ ወንበር ${label} በጥቅም ላይ ነው። ከመደበቅዎ በፊት ያጽዱት ወይም ያጠናቅቁት።`,
   },
   summary: {
     aria: "የፈረቃ ማጠቃለያ",

@@ -29,11 +29,13 @@ Backend/API/ledger work belongs on `feat/ledger-sim`.
   docs. The crew route is `/redat`; `next.config.ts` permanently redirects the
   retired path so old links don't 404. Never show the old term in the UI.
 
-## Seats: 15, one shared layout
+## Seats: 15 fixed + 2 optional bonus seats, one shared layout
 
-`SeatId` is 1–15 (`SEAT_IDS` in `lib/routes.ts`). Both the Passenger seat
-picker and the Redat manifest render `<MinibusCabin/>`, which places seats from
-`SEAT_TOP_ROW` + `SEAT_BODY_ROWS`:
+`SeatId` is 1–15 (`BASE_SEAT_IDS`) or `"B1"` / `"B2"` (`BONUS_SEAT_IDS`);
+`SEAT_IDS` lists all 17 in display order. Sort with `compareSeats`, parse
+`<select>` values with `parseSeatId`, and never do arithmetic on seat IDs. Both
+the Passenger seat picker and the Redat manifest render `<MinibusCabin/>`,
+which places seats from `SEAT_TOP_ROW` + `SEAT_BODY_ROWS`:
 
 ```
 [ Driver ]   [ 1 ] [ 2 ]      ← top row: 3 equal 1fr tracks; Driver→1 gap 16px, 1→2 gap 8px
@@ -50,8 +52,27 @@ shows status. A seat is a **cushion** (its state) with a **backrest** behind it
 and dashed = waiting on a digital payment. Colours are the `van-*` / `seat-*`
 tokens in `app/globals.css`.
 
-Change the layout only in `SEAT_TOP_ROW` / `SEAT_BODY_ROWS`. The shift store's storage key is
-versioned (`addis-fare:shift:v3`); bump it whenever a stored record's shape changes.
+### Bonus seats B1 / B2
+
+They live in `BONUS_SEAT_SLOTS`, not in `SEAT_BODY_ROWS` (whose `null` cells
+draw the aisle strip): **B1** at body row 0 in the aisle column (behind seat 2,
+beside 5), facing backward: cushion + backrest rotated 180°, label
+counter-rotated so it stays upright. **B2** at body row 2 in the aisle column
+(in front of 15, beside 11), facing forward. `MinibusCabin`'s `renderBonus`
+draws them over the aisle. Labels: `t.common.seatLabel(id)` gives B1/B2, or
+ት 1 / ት 2 (ትርፍ) in Amharic and Tigrinya.
+
+- Hidden until the Redat reveals them (`shift.bonusVisible`,
+  `revealBonusSeat`). Hidden = a dashed ghost on `/redat`, nothing on Slide 03.
+- Revealed + empty: tapping hides it (`hideBonusSeat`). In use
+  (`bonusSeatInUse`: seat not empty, or a `pending_redat` adjustment): taps do
+  the normal seat action, and the × hide button is refused with
+  `t.bonus.blocked`. `createFareIntent` refuses hidden bonus seats.
+- Dashed amber look; otherwise they behave exactly like seats 1–15.
+
+Change the layout only in `SEAT_TOP_ROW` / `SEAT_BODY_ROWS` / `BONUS_SEAT_SLOTS`.
+The shift store's storage key is versioned (`addis-fare:shift:v4`); bump it
+whenever a stored record's shape changes.
 
 ## i18n: six languages
 
@@ -145,12 +166,12 @@ components/
     useFareVoice.ts     Web Speech API announcements (am-ET / en-US)
     ChangeDrawer.tsx    Accept/decline cash, walk-in fares, send change (mock)
 lib/
-  contracts.ts          Shared wire types (SeatId 1–15, FareAdjustment)
+  contracts.ts          Shared wire types (SeatId 1–15 | "B1" | "B2", FareAdjustment)
   routes.ts             Fixture helpers (forward trips) + SEAT_IDS + seat layout
   tariff.ts             Provisional brackets + internal stop km → quoteTrip()
   adjustments.ts        Extension / early drop-off math (pure)
   i18n.ts               LANG_INFO, en / am dictionaries (Dict), fallback merge
-  locales/              om, ti, so, aa (PartialDict) + Ethiopic stop names
+  locales/              om, ti, so, aa (PartialDict), Ethiopic stop names, seat labels
   useI18n.ts            useLang / useT / setLang (localStorage + cross-tab)
   format.ts             parseWholeBirr, formatTime, taxi-code & phone checks
   shift-store.ts        Client-side mock ledger (see below)

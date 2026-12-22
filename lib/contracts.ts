@@ -1,5 +1,12 @@
 /** Shared JSON wire types. Keep these fields aligned with SPEC.md. */
-export type SeatId = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15;
+/** The 15 fixed passenger seats. */
+export type BaseSeatId = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15;
+/**
+ * Optional overflow seats in the aisle strip. Hidden until the Redat reveals
+ * them; once revealed they are booked exactly like seats 1–15.
+ */
+export type BonusSeatId = "B1" | "B2";
+export type SeatId = BaseSeatId | BonusSeatId;
 
 export type PaymentMethod = "telebirr" | "cbe_birr" | "bank_qr" | "cash";
 export type FareStatus = "pending" | "paid" | "failed";

@@ -5,7 +5,7 @@ import { MockNotice } from "@/components/MockNotice";
 import type { PayoutMethod, SeatId } from "@/lib/contracts";
 import { isValidMockPhone, parseWholeBirr } from "@/lib/format";
 import { pendingAdjustment } from "@/lib/adjustments";
-import { destinationsFor, originsFor } from "@/lib/routes";
+import { destinationsFor, isBonusSeat, originsFor, parseSeatId } from "@/lib/routes";
 import { quoteTrip } from "@/lib/tariff";
 import {
   createChangeRecord,
@@ -140,12 +140,13 @@ export function ChangeDrawer({
                             </span>
                           </p>
                           <p className="text-xs text-slate-500">
-                            {t.drawer.breakdown(
-                              t.common.money(c.cashReceivedETB),
-                              t.common.money(c.fareAmountETB),
-                              fare?.seatId ?? 0,
-                              t.payout[c.payoutMethod],
-                            )}
+                            {fare &&
+                              t.drawer.breakdown(
+                                t.common.money(c.cashReceivedETB),
+                                t.common.money(c.fareAmountETB),
+                                fare.seatId,
+                                t.payout[c.payoutMethod],
+                              )}
                           </p>
                         </div>
                         {c.status === "sent" ? (
@@ -183,7 +184,11 @@ function WalkInForm({ initialSeat }: { initialSeat: SeatId | null }) {
   const shift = useShift();
   const t = useT();
   const origins = originsFor(shift.routeId);
-  const emptySeats = shift.seats.filter((s) => s.status === "empty").map((s) => s.seatId);
+  // Empty seats, skipping bonus seats the Redat hasn't revealed.
+  const emptySeats = shift.seats
+    .filter((s) => s.status === "empty")
+    .map((s) => s.seatId)
+    .filter((id) => !isBonusSeat(id) || shift.bonusVisible.includes(id));
 
   const [seat, setSeat] = useState<SeatId | null>(initialSeat);
   const [fromStop, setFromStop] = useState("");
@@ -219,6 +224,7 @@ function WalkInForm({ initialSeat }: { initialSeat: SeatId | null }) {
       amountETB: trip.amountETB,
       paymentMethod: "cash",
     });
+    if (!intent) return; // Seat was taken or hidden meanwhile.
     if (received > trip.amountETB) {
       createChangeRecord({
         fareIntentId: intent.id,
@@ -243,7 +249,7 @@ function WalkInForm({ initialSeat }: { initialSeat: SeatId | null }) {
             {t.drawer.seat}
             <select
               value={seatId ?? ""}
-              onChange={(e) => setSeat(Number(e.target.value) as SeatId)}
+              onChange={(e) => setSeat(parseSeatId(e.target.value))}
               className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-2 py-2 text-sm"
             >
               {emptySeats.map((s) => (
