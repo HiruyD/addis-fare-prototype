@@ -1,14 +1,27 @@
 [
   {
-    "routeId": "bole-medhanialem-megenagna",
-    "stops": ["Bole Medhanialem", "Edna Mall", "Atlas", "Urael", "Hayahulet", "Megenagna"]
+    "routeId": "tor-hailoch-megenagna",
+    "stops": ["Tor Hailoch", "Mexico", "Meskel Square", "Kazanchis", "Megenagna"]
   },
   {
-    "routeId": "bole-medhanialem-mexico",
-    "stops": ["Bole Medhanialem", "Edna Mall", "Atlas", "Urael", "Stadium", "Mexico"]
+    "routeId": "bole-michael-mexico",
+    "stops": [
+      "Bole Michael",
+      "Bole (Medhanealem)",
+      "Edna Mall",
+      "Atlas",
+      "Urael",
+      "Meskel Square",
+      "Stadium",
+      "Mexico"
+    ]
   },
   {
-    "routeId": "piassa-mexico-saris",
-    "stops": ["Piassa", "Mexico", "Saris"]
+    "routeId": "merkato-kality",
+    "stops": ["Merkato", "Mexico", "Gotera", "Kera", "Saris", "Kality"]
+  },
+  {
+    "routeId": "piassa-ayat",
+    "stops": ["Piassa", "Arat Kilo", "Ambassador", "Megenagna", "CMC", "Ayat"]
   }
 ]
