@@ -35,3 +35,9 @@ export function formatTime(iso: string): string {
     timeZone: "Africa/Addis_Ababa",
   });
 }
+
+/** "08:42" for a countdown; never negative. */
+export function formatCountdown(ms: number): string {
+  const total = Math.max(0, Math.ceil(ms / 1000));
+  return `${String(Math.floor(total / 60)).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}`;
+}

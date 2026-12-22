@@ -16,9 +16,11 @@ import {
   payFromOfflineBalance,
   setBoarding,
   settleFare,
+  useDemoRoom,
   useShift,
 } from "@/lib/shift-store";
 import { useT } from "@/lib/useI18n";
+import { DemoRoomBar } from "@/components/demo/DemoRoomBar";
 import { BoardTaxiStep } from "./BoardTaxiStep";
 import { PayStep, type CashDraft } from "./PayStep";
 import { ReceiptPanel } from "./ReceiptPanel";
@@ -35,6 +37,7 @@ const RECEIPT_STEP = 4;
  */
 export function PassengerApp() {
   const shift = useShift();
+  const room = useDemoRoom();
   const t = useT();
 
   const [step, setStep] = useState(0);
@@ -89,6 +92,9 @@ export function PassengerApp() {
     .map((id) => shift.fares.find((f) => f.id === id))
     .filter((f) => f !== undefined);
   const bookingChange = shift.changes.find((c) => bookingIds.includes(c.fareIntentId));
+  // In a shared demo taxi a booking can be refused after the fact (another
+  // phone took the seat first) or cleared by the 10-minute reset.
+  const bookingGone = bookingIds.length > 0 && booking.length < bookingIds.length;
 
   function payBlocker(): string | null {
     if (!agreed) return t.cta.agreeFirst;
@@ -204,12 +210,14 @@ export function PassengerApp() {
       onSwipe={(dir) => (dir === "back" ? goBack() : step < 3 ? goNext() : undefined)}
       progressLabel={step === RECEIPT_STEP ? t.shell.done : undefined}
       footer={footer}
+      topBar={<DemoRoomBar tone="app" />}
       slides={[
         <BoardTaxiStep
           key="board"
           draft={codeDraft}
           onDraft={setCodeDraft}
           boardedCode={boardedCode}
+          scanCode={room?.taxiCode}
           onScanned={(c) => {
             setCodeDraft(c);
             setBoarding(c, shift.routeId);
@@ -263,6 +271,7 @@ export function PassengerApp() {
           fares={booking}
           change={bookingChange}
           queuedIds={shift.offlineQueue}
+          notice={bookingGone ? t.demo.bookingGone : null}
         />,
       ]}
     />

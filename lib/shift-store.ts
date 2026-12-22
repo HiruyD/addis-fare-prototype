@@ -3,15 +3,22 @@
 /**
  * Client-side mock ledger for the UI prototype.
  *
- * - Every record uses the shared wire types from lib/contracts.ts unchanged.
- * - Nothing here talks to a payment provider. "paid" and "sent" are simulated.
- * - State is persisted to localStorage and synced across tabs, so Passenger
- *   and Redat can be demoed side by side in two windows.
- * - When `feat/ledger-sim` lands its API handlers, these actions are the seam
- *   to swap for fetch calls; the record shapes should not need to change.
+ * Two modes, same actions and the same `useShift()` snapshot:
+ *
+ * - **Solo** (default): state lives in localStorage and syncs across tabs on
+ *   this device, so Passenger and Redat can be demoed side by side.
+ * - **Shared demo taxi** (`joinDemoRoom`): several phones share one live taxi
+ *   through `/api/demo-sessions/[roomId]`. Each action is applied here at
+ *   once (optimistic), queued in an outbox and sent to the server in order;
+ *   the server re-applies it with the same rules (`lib/shift-core.ts`). The
+ *   tab polls every 2 s while visible. When the passenger simulates being
+ *   offline, nothing is sent or fetched: actions wait in the outbox (kept in
+ *   sessionStorage) and go out on reconnect.
+ *
+ * Device-only state (offline wallet, online toggle, offline queue) never
+ * leaves the device. Nothing here talks to a payment provider.
  */
 import { useSyncExternalStore } from "react";
-import { currentDestination } from "@/lib/adjustments";
 import type {
   AdjustmentType,
   BonusSeatId,
@@ -23,59 +30,78 @@ import type {
   SeatId,
   SeatState,
 } from "@/lib/contracts";
-import { isBonusSeat, ROUTES, SEAT_IDS } from "@/lib/routes";
+import {
+  getDemoRoom,
+  type DemoBackend,
+  type DemoRoom,
+  type DemoRoomId,
+  type RoomSnapshot,
+} from "@/lib/demo-rooms";
+import { SEAT_IDS } from "@/lib/routes";
+import {
+  applyAction,
+  freshShared,
+  INITIAL_DEVICE,
+  sharedOf,
+  type ShiftAction,
+  type ShiftState,
+} from "@/lib/shift-core";
 
-/** UI-only metadata about the most recent fare that landed (not a wire type). */
-export interface FareLanded {
-  fareIntentId: string;
-  seatId: SeatId;
-  amountETB: number;
-  paymentMethod: PaymentMethod;
-  destinationStop: string;
-  /** Epoch ms, set inside an event handler. */
-  at: number;
-}
-
-export interface ShiftState {
-  taxiCode: string;
-  routeId: string;
-  seats: SeatState[];
-  fares: FareIntent[];
-  changes: CashChangeRecord[];
-  lastLanded: FareLanded | null;
-  /** Simulated passenger offline wallet (ETB, whole birr). */
-  offlineBalanceETB: number;
-  passengerOnline: boolean;
-  /** Fare IDs paid from the offline balance while offline; settle on reconnect. */
-  offlineQueue: string[];
-  /** Bonus seats the Redat has revealed. Hidden bonus seats can't be booked. */
-  bonusVisible: BonusSeatId[];
-  seq: number;
-}
+export type { FareLanded, ShiftState } from "@/lib/shift-core";
+export { bonusSeatInUse } from "@/lib/shift-core";
 
 // v5: realistic Addis corridors (new routeIds / stop names). Older snapshots are ignored.
 const STORAGE_KEY = "addis-fare:shift:v5";
+/** localStorage: the demo taxi this device joined (shared by its tabs). */
+const ROOM_KEY = "addis-fare:demo-room";
+/** sessionStorage: this tab's last room snapshot + unsent actions. */
+const ROOM_CACHE_KEY = "addis-fare:demo-room-cache:v1";
+const POLL_MS = 2000;
 
-function emptySeats(): SeatState[] {
-  return SEAT_IDS.map((seatId) => ({ seatId, status: "empty", destinationStop: null }));
+export const INITIAL_STATE: ShiftState = { ...freshShared("AA-4182"), ...INITIAL_DEVICE };
+
+// ---------------------------------------------------------------------------
+// Store state
+// ---------------------------------------------------------------------------
+
+interface OutboxEntry {
+  action: ShiftAction;
+  /** Device clock when the action was taken (for the optimistic copy). */
+  at: number;
 }
 
-export const INITIAL_STATE: ShiftState = {
-  taxiCode: "AA-4182",
-  routeId: ROUTES[0].routeId,
-  seats: emptySeats(),
-  fares: [],
-  changes: [],
-  lastLanded: null,
-  offlineBalanceETB: 150,
-  passengerOnline: true,
-  offlineQueue: [],
-  bonusVisible: [],
-  seq: 1,
-};
+type SyncStatus = "connecting" | "live" | "error";
 
-let state: ShiftState = INITIAL_STATE;
+interface RoomSync {
+  room: DemoRoom;
+  /** Last server snapshot; `lastLanded.at` already on this device's clock. */
+  base: RoomSnapshot;
+  outbox: OutboxEntry[];
+  inflight: boolean;
+  /** Device epoch ms when the room resets; null while the taxi is idle. */
+  deadline: number | null;
+  status: SyncStatus;
+  /** How many times this tab saw the taxi start afresh (expiry or reset). */
+  resets: number;
+}
+
+/** What the UI needs to show about the joined demo taxi. */
+export interface DemoRoomView {
+  roomId: DemoRoomId;
+  number: number;
+  taxiCode: string;
+  deadline: number | null;
+  status: SyncStatus | "offline";
+  backend: DemoBackend | null;
+  resets: number;
+  unsent: number;
+}
+
+let local: ShiftState = INITIAL_STATE;
+let room: RoomSync | null = null;
 let loaded = false;
+let view: ShiftState = INITIAL_STATE;
+let roomView: DemoRoomView | null = null;
 const listeners = new Set<() => void>();
 
 function isShiftState(v: unknown): v is ShiftState {
@@ -93,6 +119,43 @@ function isShiftState(v: unknown): v is ShiftState {
   );
 }
 
+function placeholder(r: DemoRoom): RoomSnapshot {
+  return {
+    roomId: r.roomId,
+    sessionId: null,
+    version: -1,
+    updatedAt: 0,
+    remainingMs: null,
+    serverNow: 0,
+    backend: "memory",
+    state: freshShared(r.taxiCode),
+  };
+}
+
+function restoreRoom(r: DemoRoom): RoomSync {
+  const sync: RoomSync = {
+    room: r,
+    base: placeholder(r),
+    outbox: [],
+    inflight: false,
+    deadline: null,
+    status: "connecting",
+    resets: 0,
+  };
+  try {
+    const raw = window.sessionStorage.getItem(ROOM_CACHE_KEY);
+    const cached = raw ? (JSON.parse(raw) as Partial<RoomSync> & { roomId?: string }) : null;
+    if (cached?.roomId === r.roomId && cached.base && Array.isArray(cached.outbox)) {
+      sync.base = cached.base;
+      sync.outbox = cached.outbox;
+      sync.deadline = cached.deadline ?? null;
+    }
+  } catch {
+    // No cache: the first poll fills it in.
+  }
+  return sync;
+}
+
 function load() {
   if (loaded || typeof window === "undefined") return;
   loaded = true;
@@ -100,51 +163,229 @@ function load() {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (raw) {
       const parsed: unknown = JSON.parse(raw);
-      if (isShiftState(parsed)) state = { ...INITIAL_STATE, ...parsed };
+      if (isShiftState(parsed)) local = { ...INITIAL_STATE, ...parsed };
     }
+    const r = getDemoRoom(window.localStorage.getItem(ROOM_KEY) ?? "");
+    if (r) room = restoreRoom(r);
   } catch {
     // Storage unavailable or corrupt: keep the in-memory initial state.
   }
+  recompute();
 }
 
-function emit() {
+/** Rebuilds the cached snapshots. Pure: no clock reads (runs during render). */
+function recompute() {
+  if (!room) {
+    view = local;
+    roomView = null;
+    return;
+  }
+  let shared = room.base.state;
+  for (const e of room.outbox) shared = applyAction(shared, e.action, e.at);
+  const { offlineBalanceETB, passengerOnline, offlineQueue } = local;
+  view = { ...sharedOf(shared), offlineBalanceETB, passengerOnline, offlineQueue };
+  roomView = {
+    roomId: room.room.roomId,
+    number: room.room.number,
+    taxiCode: room.room.taxiCode,
+    deadline: room.deadline,
+    status: passengerOnline ? room.status : "offline",
+    backend: room.base.version < 0 ? null : room.base.backend,
+    resets: room.resets,
+    unsent: room.outbox.length,
+  };
+}
+
+function publish() {
+  recompute();
   listeners.forEach((l) => l());
 }
 
-function setState(updater: (s: ShiftState) => ShiftState) {
-  load();
-  state = updater(state);
+function persistLocal() {
   try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(local));
   } catch {
     // Ignore quota / private-mode errors; the demo still works in memory.
   }
-  emit();
 }
 
-function onStorage(e: StorageEvent) {
-  if (e.key !== STORAGE_KEY) return;
+function persistRoomCache() {
+  if (!room) return;
   try {
-    const parsed: unknown = e.newValue ? JSON.parse(e.newValue) : INITIAL_STATE;
-    state = isShiftState(parsed) ? { ...INITIAL_STATE, ...parsed } : INITIAL_STATE;
+    const { base, outbox, deadline } = room;
+    window.sessionStorage.setItem(
+      ROOM_CACHE_KEY,
+      JSON.stringify({ roomId: room.room.roomId, base, outbox, deadline }),
+    );
   } catch {
-    state = INITIAL_STATE;
+    // Cache is a convenience only.
   }
-  emit();
+}
+
+// ---------------------------------------------------------------------------
+// Sync with /api/demo-sessions
+// ---------------------------------------------------------------------------
+
+/** Takes a server snapshot unless it's older than the one we have. */
+function adopt(r: RoomSync, snap: RoomSnapshot, receivedAt: number) {
+  if (room !== r) return;
+  r.status = "live";
+  const sameSession = snap.sessionId === r.base.sessionId;
+  if (sameSession && snap.version <= r.base.version) return publish();
+  if (!sameSession && r.base.sessionId !== null) {
+    // The taxi expired or was reset: unsent actions belong to the old trip.
+    r.resets += 1;
+    r.outbox = [];
+  }
+  // Server time → this device's clock, so "fresh fare" checks survive skew.
+  const offset = receivedAt - snap.serverNow;
+  let lastLanded = snap.state.lastLanded;
+  if (lastLanded) {
+    lastLanded =
+      view.lastLanded?.fareIntentId === lastLanded.fareIntentId
+        ? view.lastLanded
+        : { ...lastLanded, at: lastLanded.at + offset };
+  }
+  r.base = { ...snap, state: { ...snap.state, lastLanded } };
+  r.deadline = snap.remainingMs === null ? null : receivedAt + snap.remainingMs;
+  persistRoomCache();
+  publish();
+}
+
+const roomUrl = (r: RoomSync) => `/api/demo-sessions/${r.room.roomId}`;
+let polling = false;
+
+async function poll() {
+  const r = room;
+  if (!r || polling || !local.passengerOnline) return;
+  polling = true;
+  try {
+    const res = await fetch(roomUrl(r), { cache: "no-store" });
+    if (res.status === 404) return leaveDemoRoom();
+    if (!res.ok) throw new Error(String(res.status));
+    adopt(r, (await res.json()) as RoomSnapshot, Date.now());
+  } catch {
+    if (room === r && r.status !== "error") {
+      r.status = "error";
+      publish();
+    }
+  } finally {
+    polling = false;
+  }
+}
+
+/** Sends queued actions one at a time, in order. */
+async function flush() {
+  const r = room;
+  if (!r || r.inflight || !local.passengerOnline || r.outbox.length === 0) return;
+  r.inflight = true;
+  const entry = r.outbox[0];
+  let ok = false;
+  try {
+    const res = await fetch(roomUrl(r), {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: entry.action }),
+    });
+    if (room !== r) return;
+    if (res.status === 404) return leaveDemoRoom();
+    if (res.status === 400) {
+      // Malformed for the server: drop it rather than retry forever.
+      r.outbox = r.outbox.filter((e) => e !== entry);
+      ok = true;
+      return publish();
+    }
+    if (!res.ok) throw new Error(String(res.status));
+    const snap = (await res.json()) as RoomSnapshot;
+    // Refused (seat taken on another phone…) or applied: either way it's done.
+    r.outbox = r.outbox.filter((e) => e !== entry);
+    ok = true;
+    persistRoomCache();
+    adopt(r, snap, Date.now());
+    publish();
+  } catch {
+    if (room === r) {
+      r.status = "error";
+      publish();
+    }
+  } finally {
+    r.inflight = false;
+    if (ok && room === r && r.outbox.length > 0) void flush();
+  }
+}
+
+function syncNow() {
+  if (!room) return;
+  if (room.outbox.length > 0) void flush();
+  else void poll();
+}
+
+let timer: ReturnType<typeof setInterval> | null = null;
+
+function stopPolling() {
+  if (timer !== null) clearInterval(timer);
+  timer = null;
+}
+
+function startPolling() {
+  stopPolling();
+  if (!room || listeners.size === 0 || document.visibilityState === "hidden") return;
+  syncNow();
+  timer = setInterval(syncNow, POLL_MS);
+}
+
+function onVisibility() {
+  if (document.visibilityState === "hidden") stopPolling();
+  else startPolling();
+}
+
+// ---------------------------------------------------------------------------
+// Subscription
+// ---------------------------------------------------------------------------
+
+function onStorage(e: StorageEvent) {
+  if (e.key === STORAGE_KEY) {
+    try {
+      const parsed: unknown = e.newValue ? JSON.parse(e.newValue) : INITIAL_STATE;
+      local = isShiftState(parsed) ? { ...INITIAL_STATE, ...parsed } : INITIAL_STATE;
+    } catch {
+      local = INITIAL_STATE;
+    }
+    publish();
+    if (local.passengerOnline) syncNow();
+  } else if (e.key === ROOM_KEY) {
+    // Another tab on this device joined or left a demo taxi.
+    const r = getDemoRoom(e.newValue ?? "");
+    if (r?.roomId === room?.room.roomId) return;
+    room = r ? restoreRoom(r) : null;
+    publish();
+    startPolling();
+  }
 }
 
 function subscribe(listener: () => void) {
+  // Hydration subscribes before any client getSnapshot(), so read storage
+  // (and the joined demo taxi) here, or polling would never start.
+  load();
   listeners.add(listener);
-  if (listeners.size === 1) window.addEventListener("storage", onStorage);
+  if (listeners.size === 1) {
+    window.addEventListener("storage", onStorage);
+    document.addEventListener("visibilitychange", onVisibility);
+    startPolling();
+  }
   return () => {
     listeners.delete(listener);
-    if (listeners.size === 0) window.removeEventListener("storage", onStorage);
+    if (listeners.size === 0) {
+      window.removeEventListener("storage", onStorage);
+      document.removeEventListener("visibilitychange", onVisibility);
+      stopPolling();
+    }
   };
 }
 
 function getSnapshot() {
   load();
-  return state;
+  return view;
 }
 
 function getServerSnapshot() {
@@ -153,6 +394,82 @@ function getServerSnapshot() {
 
 export function useShift(): ShiftState {
   return useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
+}
+
+/** The joined demo taxi, or null in solo mode. */
+export function useDemoRoom(): DemoRoomView | null {
+  return useSyncExternalStore(
+    subscribe,
+    () => {
+      load();
+      return roomView;
+    },
+    () => null,
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Demo taxi membership (call from event handlers)
+// ---------------------------------------------------------------------------
+
+export function joinDemoRoom(roomId: DemoRoomId) {
+  load();
+  const r = getDemoRoom(roomId);
+  if (!r || room?.room.roomId === roomId) return;
+  room = restoreRoom(r);
+  try {
+    window.localStorage.setItem(ROOM_KEY, roomId);
+  } catch {
+    // Membership just won't carry to other tabs.
+  }
+  publish();
+  startPolling();
+  const sync = room;
+  void fetch("/api/demo-sessions", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ action: "join", roomId }),
+  })
+    .then((res) => (res.ok ? (res.json() as Promise<RoomSnapshot>) : null))
+    .then((snap) => snap && adopt(sync, snap, Date.now()))
+    .catch(() => undefined);
+}
+
+/** Back to the solo, this-device-only demo. */
+export function leaveDemoRoom() {
+  load();
+  room = null;
+  stopPolling();
+  try {
+    window.localStorage.removeItem(ROOM_KEY);
+    window.sessionStorage.removeItem(ROOM_CACHE_KEY);
+  } catch {
+    // Nothing to clean.
+  }
+  publish();
+}
+
+/** Presenter reset: empties a demo taxi for every phone in it. */
+export async function resetDemoRoom(roomId: DemoRoomId): Promise<boolean> {
+  load();
+  const r = room?.room.roomId === roomId ? room : null;
+  if (r) {
+    r.outbox = [];
+    publish();
+  }
+  try {
+    const res = await fetch("/api/demo-sessions", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "reset", roomId }),
+    });
+    if (!res.ok) return false;
+    const snap = (await res.json()) as RoomSnapshot;
+    if (r) adopt(r, snap, Date.now());
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -227,12 +544,50 @@ export function changeForFare(s: ShiftState, fareIntentId: string) {
 // Actions (call from event handlers only: they read the clock)
 // ---------------------------------------------------------------------------
 
-function updateSeat(seats: SeatState[], next: SeatState): SeatState[] {
-  return seats.map((seat) => (seat.seatId === next.seatId ? next : seat));
+/**
+ * Applies an action here and, in a demo taxi, queues it for the server.
+ * Returns false when the ledger refuses it (seat taken, already settled…).
+ */
+function dispatch(action: ShiftAction): boolean {
+  load();
+  const at = Date.now();
+  if (!room) {
+    const next = applyAction(local, action, at);
+    if (next === local) return false;
+    local = next;
+    persistLocal();
+    publish();
+    return true;
+  }
+  if (applyAction(view, action, at) === view) return false;
+  room.outbox.push({ action, at });
+  persistRoomCache();
+  publish();
+  void flush();
+  return true;
+}
+
+/**
+ * New record IDs. Solo: sequential (`fare_0007`). In a shared taxi several
+ * phones create records at once, so IDs get a random suffix instead.
+ */
+function mintId(prefix: string): string {
+  load();
+  if (room) return `${prefix}_${Date.now().toString(36).slice(-4)}${Math.random().toString(36).slice(2, 6)}`;
+  return `${prefix}_${String(local.seq).padStart(4, "0")}`;
+}
+
+function setDevice(update: (s: ShiftState) => Partial<ShiftState>) {
+  load();
+  const { offlineBalanceETB, passengerOnline, offlineQueue } = { ...local, ...update(view) };
+  local = { ...local, offlineBalanceETB, passengerOnline, offlineQueue };
+  persistLocal();
+  publish();
 }
 
 export function setBoarding(taxiCode: string, routeId: string) {
-  setState((s) => ({ ...s, taxiCode, routeId }));
+  // A demo taxi keeps its own plate.
+  dispatch({ type: "board", taxiCode: room ? room.room.taxiCode : taxiCode, routeId });
 }
 
 export interface NewFareInput {
@@ -248,37 +603,9 @@ export interface NewFareInput {
  * intent, or `null` if the seat is taken or is a bonus seat that is hidden.
  */
 export function createFareIntent(input: NewFareInput): FareIntent | null {
-  let created: FareIntent | null = null;
-  setState((s) => {
-    const seat = s.seats.find((x) => x.seatId === input.seatId);
-    if (!seat || seat.status !== "empty") return s;
-    if (isBonusSeat(input.seatId) && !s.bonusVisible.includes(input.seatId)) return s;
-    const intent: FareIntent = {
-      id: `fare_${String(s.seq).padStart(4, "0")}`,
-      taxiCode: s.taxiCode,
-      routeId: s.routeId,
-      originStop: input.originStop,
-      destinationStop: input.destinationStop,
-      amountETB: input.amountETB,
-      seatId: input.seatId,
-      paymentMethod: input.paymentMethod,
-      status: "pending",
-      createdAt: new Date().toISOString(),
-      adjustments: [],
-    };
-    created = intent;
-    return {
-      ...s,
-      seq: s.seq + 1,
-      fares: [...s.fares, intent],
-      seats: updateSeat(s.seats, {
-        seatId: input.seatId,
-        status: "pending",
-        destinationStop: input.destinationStop,
-      }),
-    };
-  });
-  return created;
+  const id = mintId("fare");
+  if (!dispatch({ type: "createFare", id, ...input })) return null;
+  return view.fares.find((f) => f.id === id) ?? null;
 }
 
 /**
@@ -286,41 +613,7 @@ export function createFareIntent(input: NewFareInput): FareIntent | null {
  * paid_digital / paid_cash; `failed` frees the seat and drops any change record.
  */
 export function settleFare(fareIntentId: string, outcome: "paid" | "failed") {
-  setState((s) => {
-    const fare = s.fares.find((f) => f.id === fareIntentId);
-    if (!fare || fare.status !== "pending") return s;
-    const settled: FareIntent = { ...fare, status: outcome };
-    const fares = s.fares.map((f) => (f.id === fareIntentId ? settled : f));
-    if (outcome === "failed") {
-      return {
-        ...s,
-        fares,
-        changes: s.changes.filter((c) => c.fareIntentId !== fareIntentId),
-        seats: updateSeat(s.seats, {
-          seatId: fare.seatId,
-          status: "empty",
-          destinationStop: null,
-        }),
-      };
-    }
-    return {
-      ...s,
-      fares,
-      seats: updateSeat(s.seats, {
-        seatId: fare.seatId,
-        status: fare.paymentMethod === "cash" ? "paid_cash" : "paid_digital",
-        destinationStop: fare.destinationStop,
-      }),
-      lastLanded: {
-        fareIntentId: fare.id,
-        seatId: fare.seatId,
-        amountETB: fare.amountETB,
-        paymentMethod: fare.paymentMethod,
-        destinationStop: fare.destinationStop,
-        at: Date.now(),
-      },
-    };
-  });
+  dispatch({ type: "settleFare", fareIntentId, outcome });
 }
 
 export interface NewChangeInput {
@@ -332,43 +625,14 @@ export interface NewChangeInput {
 
 /** Creates a `pending` simulated change payout for a cash fare. */
 export function createChangeRecord(input: NewChangeInput): CashChangeRecord | null {
-  let created: CashChangeRecord | null = null;
-  setState((s) => {
-    const fare = s.fares.find((f) => f.id === input.fareIntentId);
-    if (!fare || fare.paymentMethod !== "cash") return s;
-    if (input.cashReceivedETB < fare.amountETB) return s;
-    const record: CashChangeRecord = {
-      id: `change_${String(s.seq).padStart(4, "0")}`,
-      fareIntentId: fare.id,
-      cashReceivedETB: input.cashReceivedETB,
-      fareAmountETB: fare.amountETB,
-      changeDueETB: input.cashReceivedETB - fare.amountETB,
-      recipientPhone: input.recipientPhone,
-      payoutMethod: input.payoutMethod,
-      status: "pending",
-    };
-    created = record;
-    return {
-      ...s,
-      seq: s.seq + 1,
-      changes: [...s.changes.filter((c) => c.fareIntentId !== fare.id), record],
-    };
-  });
-  return created;
+  const id = mintId("change");
+  if (!dispatch({ type: "createChange", id, ...input })) return null;
+  return view.changes.find((c) => c.id === id) ?? null;
 }
 
 /** Marks a change payout `sent` in the mock ledger. No money moves. */
 export function markChangeSent(changeId: string) {
-  setState((s) => {
-    const rec = s.changes.find((c) => c.id === changeId);
-    const fare = rec && s.fares.find((f) => f.id === rec.fareIntentId);
-    // Change can only be sent once the Redat has accepted the cash.
-    if (!rec || rec.status !== "pending" || fare?.status !== "paid") return s;
-    return {
-      ...s,
-      changes: s.changes.map((c) => (c.id === changeId ? { ...c, status: "sent" } : c)),
-    };
-  });
+  dispatch({ type: "markChangeSent", changeId });
 }
 
 export interface NewAdjustmentInput {
@@ -380,54 +644,16 @@ export interface NewAdjustmentInput {
   status: FareAdjustment["status"];
 }
 
-function landedFrom(fare: FareIntent, a: FareAdjustment): FareLanded {
-  return {
-    fareIntentId: a.id,
-    seatId: fare.seatId,
-    amountETB: a.amountDeltaETB,
-    paymentMethod: a.method,
-    destinationStop: a.toStopId,
-    at: Date.now(),
-  };
-}
-
 /**
  * Appends an extension / early drop-off to a paid fare. The fare's own fields
  * are never changed; the seat's destination follows the new stop.
  */
 export function addAdjustment(input: NewAdjustmentInput): FareAdjustment | null {
-  let created: FareAdjustment | null = null;
-  setState((s) => {
-    const fare = s.fares.find((f) => f.id === input.fareIntentId);
-    if (!fare || fare.status !== "paid") return s;
-    if (fare.adjustments.some((a) => a.status === "pending_redat")) return s;
-    const adj: FareAdjustment = {
-      id: `adj_${String(s.seq).padStart(4, "0")}`,
-      type: input.type,
-      fromStopId: currentDestination(fare),
-      toStopId: input.toStopId,
-      amountDeltaETB: input.amountDeltaETB,
-      method: input.method,
-      status: input.status,
-      createdAt: new Date().toISOString(),
-    };
-    created = adj;
-    const updated: FareIntent = { ...fare, adjustments: [...fare.adjustments, adj] };
-    const seat = s.seats.find((x) => x.seatId === fare.seatId);
-    const seats =
-      seat && seat.status !== "empty"
-        ? updateSeat(s.seats, { ...seat, destinationStop: input.toStopId })
-        : s.seats;
-    const landed = adj.type === "extension" && adj.status === "settled" && adj.amountDeltaETB > 0;
-    return {
-      ...s,
-      seq: s.seq + 1,
-      fares: s.fares.map((f) => (f.id === fare.id ? updated : f)),
-      seats,
-      lastLanded: landed ? landedFrom(fare, adj) : s.lastLanded,
-    };
-  });
-  return created;
+  const id = mintId("adj");
+  const { type, ...rest } = input;
+  if (!dispatch({ type: "addAdjustment", id, adjustmentType: type, ...rest })) return null;
+  const fare = view.fares.find((f) => f.id === input.fareIntentId);
+  return fare?.adjustments.find((a) => a.id === id) ?? null;
 }
 
 /**
@@ -440,38 +666,12 @@ export function settleAdjustment(
   adjustmentId: string,
   opts: { refundMethod?: PaymentMethod } = {},
 ) {
-  setState((s) => {
-    const fare = s.fares.find((f) => f.id === fareIntentId);
-    const adj = fare?.adjustments.find((a) => a.id === adjustmentId);
-    if (!fare || !adj || adj.status !== "pending_redat") return s;
-    const done: FareAdjustment = {
-      ...adj,
-      status: "settled",
-      method: adj.type === "early_dropoff_refund" ? (opts.refundMethod ?? adj.method) : adj.method,
-    };
-    const updated: FareIntent = {
-      ...fare,
-      adjustments: fare.adjustments.map((a) => (a.id === adj.id ? done : a)),
-    };
-    const seats =
-      done.type === "early_dropoff_refund"
-        ? updateSeat(s.seats, { seatId: fare.seatId, status: "empty", destinationStop: null })
-        : s.seats;
-    return {
-      ...s,
-      fares: s.fares.map((f) => (f.id === fare.id ? updated : f)),
-      seats,
-      lastLanded: done.type === "extension" ? landedFrom(fare, done) : s.lastLanded,
-    };
-  });
+  dispatch({ type: "settleAdjustment", fareIntentId, adjustmentId, refundMethod: opts.refundMethod });
 }
 
 /** "Weraj" — passenger got off: free the seat. Fare history is kept for totals. */
 export function weraj(seatId: SeatId) {
-  setState((s) => ({
-    ...s,
-    seats: updateSeat(s.seats, { seatId, status: "empty", destinationStop: null }),
-  }));
+  dispatch({ type: "weraj", seatId });
 }
 
 /**
@@ -479,86 +679,61 @@ export function weraj(seatId: SeatId) {
  * pending fare. It settles to `paid` when the passenger device reconnects.
  */
 export function payFromOfflineBalance(fareIntentId: string): boolean {
-  let ok = false;
-  setState((s) => {
-    const fare = s.fares.find((f) => f.id === fareIntentId);
-    if (!fare || fare.status !== "pending" || fare.paymentMethod === "cash") return s;
-    if (s.offlineBalanceETB < fare.amountETB) return s;
-    ok = true;
-    return {
-      ...s,
-      offlineBalanceETB: s.offlineBalanceETB - fare.amountETB,
-      offlineQueue: [...s.offlineQueue, fare.id],
-    };
-  });
-  return ok;
+  load();
+  const fare = view.fares.find((f) => f.id === fareIntentId);
+  if (!fare || fare.status !== "pending" || fare.paymentMethod === "cash") return false;
+  if (local.offlineBalanceETB < fare.amountETB) return false;
+  setDevice((s) => ({
+    offlineBalanceETB: s.offlineBalanceETB - fare.amountETB,
+    offlineQueue: [...s.offlineQueue, fare.id],
+  }));
+  return true;
 }
 
 /** Undo for an accidental Weraj tap: put the previous seat state back. */
 export function restoreSeat(seat: SeatState) {
-  setState((s) => {
-    const current = s.seats.find((x) => x.seatId === seat.seatId);
-    if (current?.status !== "empty") return s;
-    // A bonus seat hidden in the meantime is revealed again with its rider.
-    const id = seat.seatId;
-    const bonusVisible =
-      isBonusSeat(id) && !s.bonusVisible.includes(id) ? [...s.bonusVisible, id] : s.bonusVisible;
-    return { ...s, seats: updateSeat(s.seats, seat), bonusVisible };
-  });
+  dispatch({ type: "restoreSeat", seat });
 }
 
 export function setPassengerOnline(online: boolean) {
-  const queued = online ? getSnapshot().offlineQueue : [];
-  setState((s) => ({ ...s, passengerOnline: online, offlineQueue: online ? [] : s.offlineQueue }));
+  load();
+  const queued = online ? local.offlineQueue : [];
+  setDevice((s) => ({ passengerOnline: online, offlineQueue: online ? [] : s.offlineQueue }));
   queued.forEach((id) => settleFare(id, "paid"));
+  // Back online in a demo taxi: send what waited and catch up.
+  if (online) syncNow();
 }
 
 export function adjustOfflineBalance(deltaETB: number) {
-  setState((s) => ({
-    ...s,
-    offlineBalanceETB: Math.max(0, s.offlineBalanceETB + deltaETB),
-  }));
+  setDevice((s) => ({ offlineBalanceETB: Math.max(0, s.offlineBalanceETB + deltaETB) }));
 }
 
 // ---------------------------------------------------------------------------
 // Bonus seats (B1 / B2)
 // ---------------------------------------------------------------------------
 
-/**
- * A bonus seat is "in use" while anyone is on or booking it (seat not empty,
- * including offline-queued fares) or a trip change on it awaits the Redat.
- * Such a seat must stay visible.
- */
-export function bonusSeatInUse(s: ShiftState, id: BonusSeatId): boolean {
-  const seat = s.seats.find((x) => x.seatId === id);
-  if (seat && seat.status !== "empty") return true;
-  return s.fares.some(
-    (f) =>
-      f.seatId === id &&
-      (f.status === "pending" || f.adjustments.some((a) => a.status === "pending_redat")),
-  );
-}
-
 export function revealBonusSeat(id: BonusSeatId) {
-  setState((s) => (s.bonusVisible.includes(id) ? s : { ...s, bonusVisible: [...s.bonusVisible, id] }));
+  dispatch({ type: "revealBonus", seatId: id });
 }
 
 /** Hides a bonus seat. Returns `false` (and changes nothing) if it's in use. */
 export function hideBonusSeat(id: BonusSeatId): boolean {
-  let ok = false;
-  setState((s) => {
-    if (!s.bonusVisible.includes(id) || bonusSeatInUse(s, id)) return s;
-    ok = true;
-    return { ...s, bonusVisible: s.bonusVisible.filter((x) => x !== id) };
-  });
-  return ok;
+  return dispatch({ type: "hideBonus", seatId: id });
 }
 
+/**
+ * Clears the shift. In a demo taxi this resets the taxi for every phone in it
+ * (same as the presenter's Reset); the device's offline wallet resets too.
+ */
 export function resetShift() {
-  setState((s) => ({
-    ...INITIAL_STATE,
-    taxiCode: s.taxiCode,
-    routeId: s.routeId,
-    seq: s.seq,
-  }));
+  load();
+  if (room) {
+    const id = room.room.roomId;
+    setDevice(() => INITIAL_DEVICE);
+    void resetDemoRoom(id);
+    return;
+  }
+  local = { ...INITIAL_STATE, taxiCode: local.taxiCode, routeId: local.routeId, seq: local.seq };
+  persistLocal();
+  publish();
 }

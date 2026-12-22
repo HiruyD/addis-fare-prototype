@@ -16,6 +16,7 @@ import {
 } from "@/lib/shift-store";
 import { useLang, useT } from "@/lib/useI18n";
 import { ScrollHint } from "@/components/ScrollHint";
+import { DemoRoomBar } from "@/components/demo/DemoRoomBar";
 import { ChangeDrawer } from "./ChangeDrawer";
 import { SeatManifest, type SeatAction } from "./SeatManifest";
 import { SoundboxBanner } from "./SoundboxBanner";
@@ -94,6 +95,7 @@ export function RedatApp() {
 
   return (
     <div className="mx-auto max-w-6xl space-y-4 px-3 py-6 sm:px-4">
+      <DemoRoomBar showReset />
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="min-w-0">
           <p className="text-xs font-semibold uppercase tracking-widest text-blue-700">

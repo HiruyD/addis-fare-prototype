@@ -17,6 +17,7 @@ export function SlideShell({
   slides,
   footer,
   progressLabel,
+  topBar,
 }: {
   step: number;
   onBack: (() => void) | null;
@@ -24,6 +25,8 @@ export function SlideShell({
   slides: ReactNode[];
   footer: ReactNode;
   progressLabel?: string;
+  /** Optional strip under the app bar (the shared demo taxi bar). */
+  topBar?: ReactNode;
 }) {
   const t = useT();
   const startX = useRef<number | null>(null);
@@ -58,6 +61,7 @@ export function SlideShell({
             {t.common.mock}
           </span>
         </div>
+        {topBar}
       </div>
 
       {/* Progress */}

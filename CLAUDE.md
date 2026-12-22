@@ -207,6 +207,23 @@ Change records start `pending`; `markChangeSent` only works once the cash fare
 is `paid`. When `feat/ledger-sim` lands API handlers, swap the action bodies for
 `fetch` calls; component code should not need to change.
 
+## Shared demo taxis (`lib/demo-rooms.ts`, `app/api/demo-sessions`)
+
+- Ledger rules live in **`lib/shift-core.ts`** (`applyAction`, pure, takes
+  `nowMs`). The client store and the API both run it, so add new ledger
+  behaviour there, as a `ShiftAction`, never only in the store.
+- Solo mode = localStorage as before. After `joinDemoRoom(id)` the store
+  applies actions optimistically, queues them in an outbox (sessionStorage),
+  POSTs them in order and polls every 2 s while the tab is visible. Offline
+  simulation pauses sync; the outbox flushes on reconnect.
+- Device-only state (`offlineBalanceETB`, `passengerOnline`, `offlineQueue`)
+  never goes to the server. New record IDs are minted on the device
+  (random suffix in a room) so optimistic records keep their IDs.
+- Two rooms max (`DEMO_ROOMS`); 10-minute TTL from the first change; presenter
+  Reset in the picker and the Redat bar. UI: `components/demo/*`.
+- Server storage: `lib/server/demo-room-store.ts` (Upstash REST with
+  compare-and-set, or in-memory fallback).
+
 ## Mid-trip adjustments (`lib/adjustments.ts`)
 
 - A paid `FareIntent` is immutable; changes are appended to

@@ -171,3 +171,30 @@ The prototype data puts exactly **one** trip in the unquoted gap, **Merkato → 
 ```
 
 The JSON object above groups **three separate records** for illustration. API implementers can choose response envelopes and endpoint paths on the backend feature branch, but must keep these records and their fields unchanged. Any payment provider integration is outside the prototype's scope.
+
+## Shared demo taxis (UI prototype only)
+
+For group demos, phones can join one of two shared taxis. This layer is **not**
+part of the wire contract above: it carries the same `FareIntent`,
+`CashChangeRecord` and `SeatState` records unchanged, and every "paid" / "sent"
+is still simulated.
+
+| Room | Label | Plate |
+| --- | --- | --- |
+| `demo-taxi-1` | Taxi 1 | `AA-4182` |
+| `demo-taxi-2` | Taxi 2 | `AA-7304` |
+
+- A room's 10-minute TTL (600 s) starts with its first change (a booking, a
+  route change, revealing a bonus seat). When it ends, the room is empty again:
+  15 seats open, bonus seats hidden, no fares or adjustments, totals zero.
+  Joining never starts the clock; the presenter can reset a room at any time.
+- `GET /api/demo-sessions`: both rooms with seat counts and `remainingMs`.
+  `POST /api/demo-sessions` `{ action: "join" | "create" | "reset", roomId }`.
+- `GET /api/demo-sessions/[roomId]`: `{ state, version, sessionId, updatedAt,
+  remainingMs, serverNow, backend }`. `POST`/`PUT` `{ action }` applies one
+  ledger action (see `ShiftAction` in `lib/shift-core.ts`) with the same rules
+  as the client and returns the snapshot plus `applied`.
+- Storage: Upstash Redis / Vercel KV (`KV_REST_API_URL` + `KV_REST_API_TOKEN`,
+  or `UPSTASH_REDIS_REST_URL` + `UPSTASH_REDIS_REST_TOKEN`), one key per room
+  with the room's TTL, version-checked writes. Without them: process memory
+  (local dev only; not shared between serverless instances).
