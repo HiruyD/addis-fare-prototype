@@ -1,9 +1,12 @@
 "use client";
 
+import { MinibusCabin } from "@/components/MinibusCabin";
+import { SeatIcon } from "@/components/SeatIcon";
+import { SeatLegend } from "@/components/SeatLegend";
 import { SEAT_STYLES } from "@/components/ui";
 import { pendingAdjustment } from "@/lib/adjustments";
 import type { FareIntent, SeatId, SeatState, SeatStatus } from "@/lib/contracts";
-import { SEAT_BODY_ROWS, SEAT_IDS, SEAT_TOP_ROW } from "@/lib/routes";
+import { SEAT_IDS } from "@/lib/routes";
 import { useT } from "@/lib/useI18n";
 
 export type SeatAction =
@@ -12,15 +15,16 @@ export type SeatAction =
   | { kind: "walk_in"; seatId: SeatId }
   | { kind: "review"; seatId: SeatId };
 
-/**
- * 15-seat minibus manifest using the shared layout (SEAT_TOP_ROW +
- * SEAT_BODY_ROWS): driver + 1–2, rows of three, and a back row of four.
- */
+const STATUS_ORDER: SeatStatus[] = ["empty", "pending", "paid_digital", "paid_cash"];
+
+/** 15-seat minibus manifest; <MinibusCabin/> owns the shared seat positions. */
 export function SeatManifest({
+  taxiCode,
   seats,
   fareBySeat,
   onAction,
 }: {
+  taxiCode: string;
   seats: SeatState[];
   fareBySeat: Map<SeatId, FareIntent>;
   onAction: (a: SeatAction) => void;
@@ -28,42 +32,36 @@ export function SeatManifest({
   const t = useT();
   const byId = new Map(seats.map((s) => [s.seatId, s]));
   return (
-    <div className="rounded-3xl border-2 border-slate-300 bg-slate-100 p-2.5 sm:p-4">
-      <div className="mb-3 flex items-center justify-between px-1 text-[11px] font-semibold uppercase tracking-widest text-slate-500">
-        <span>{t.manifest.front}</span>
-        <span>{t.manifest.seatCount(SEAT_IDS.length)}</span>
-      </div>
-      <div className="flex flex-col gap-1.5 sm:gap-2">
-        {/* Top row: Driver, 1, 2 in three equal 1fr tracks, with a 16px
-            spacer after the driver and 8px between seats 1 and 2. */}
-        <div className="grid grid-cols-[minmax(0,1fr)_1rem_minmax(0,1fr)_0.5rem_minmax(0,1fr)]">
-          <div className="grid min-h-24 place-items-center rounded-xl border border-dashed border-slate-300 text-xs font-medium text-slate-400">
-            {t.manifest.driver}
-          </div>
-          {[SEAT_TOP_ROW[1], SEAT_TOP_ROW[2]].map((id, i) => {
-            const seat = byId.get(id);
-            return [
-              <span key={`spacer${i}`} aria-hidden />,
-              seat ? <SeatTile key={id} seat={seat} fare={fareBySeat.get(id)} onAction={onAction} /> : <span key={id} />,
-            ];
-          })}
-        </div>
-
-        {/* Rows 2–5 (3–5, 6–8, 9–11, 12–15): unchanged 4-column grid. */}
-        <div className="grid grid-cols-4 gap-1.5 sm:gap-2">
-          {SEAT_BODY_ROWS.flat().map((cell, i) => {
-            if (cell === null) return <span key={`aisle${i}`} aria-hidden />;
-            const seat = byId.get(cell);
-            if (!seat) return <span key={`missing${cell}`} aria-hidden />;
-            return <SeatTile key={cell} seat={seat} fare={fareBySeat.get(cell)} onAction={onAction} />;
-          })}
-        </div>
-      </div>
-      <Legend />
+    <div>
+      <MinibusCabin
+        variant="redat"
+        frontLabel={t.manifest.front}
+        countLabel={t.manifest.seatCount(SEAT_IDS.length)}
+        driverLabel={t.manifest.driver}
+        plate={taxiCode}
+        renderSeat={(id) => {
+          const seat = byId.get(id);
+          return seat ? (
+            <SeatTile seat={seat} fare={fareBySeat.get(id)} onAction={onAction} />
+          ) : (
+            <span aria-hidden />
+          );
+        }}
+      />
+      <SeatLegend
+        className="mx-auto mt-3 max-w-140 px-1"
+        items={STATUS_ORDER.map((k) => ({
+          key: k,
+          label: t.seatStatus[k],
+          cushion: SEAT_STYLES[k].cushion,
+          back: SEAT_STYLES[k].back,
+        }))}
+      />
     </div>
   );
 }
 
+/** Cushion = who is on the seat; backrest = what a tap does. */
 function SeatTile({
   seat,
   fare,
@@ -106,6 +104,14 @@ function SeatTile({
       : t.review.badgeRefund(t.common.money(-pending.amountDeltaETB))
     : null;
 
+  // Strong backrest = the Redat can act; pale and dashed = nothing to do yet.
+  const back = pending
+    ? "bg-seat-review-back text-white"
+    : pendingDigital
+      ? "bg-seat-waiting-back text-amber-900"
+      : `${style.back} ${style.backInk}`;
+  const dashed = pendingDigital && !pending ? "border-dashed" : "";
+
   return (
     <button
       type="button"
@@ -114,51 +120,46 @@ function SeatTile({
       aria-label={[t.common.seat(seat.seatId), t.seatStatus[seat.status], dest, badge, hint]
         .filter(Boolean)
         .join(". ")}
-      className={`group relative flex min-h-24 min-w-0 flex-col justify-between rounded-xl border-2 p-1.5 text-left transition active:scale-[0.97] disabled:cursor-default sm:p-2 ${style.className} ${
-        action ? "hover:shadow-md" : ""
-      }`}
+      className={`flex min-h-26 w-full min-w-0 flex-col text-left transition focus-visible:rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 enabled:hover:drop-shadow-md enabled:active:scale-[0.97] disabled:cursor-default ${style.ink}`}
     >
-      <div className="flex items-start justify-between gap-1">
-        <span className="text-lg font-bold tabular-nums leading-none">{seat.seatId}</span>
-        <span className={`mt-0.5 size-2.5 shrink-0 rounded-full ${style.dot} ${pendingDigital ? "animate-pulse" : ""}`} />
-      </div>
-      {dest ? (
-        <span className="mt-1 rounded-md bg-white/70 px-1 py-0.5 text-[10px] font-semibold leading-tight text-slate-800 [overflow-wrap:anywhere] sm:text-[11px]">
-          {dest}
+      <span
+        className={`mx-0.5 flex w-[calc(100%-4px)] min-w-0 flex-1 flex-col gap-[3px] rounded-t-xl border-[1.5px] border-b-0 pb-1.5 pl-[5px] pr-1 pt-[7px] @min-[440px]:px-2.5 @min-[440px]:pb-2 @min-[440px]:pt-[9px] ${style.cushion} ${dashed}`}
+      >
+        <span className="flex items-center justify-between gap-1">
+          <span className="text-lg font-bold leading-5 tabular-nums">{seat.seatId}</span>
+          {style.icon && (
+            <SeatIcon name={style.icon} className={pendingDigital ? "size-4 animate-pulse" : "size-4"} />
+          )}
         </span>
-      ) : (
-        <span className="mt-1 text-[11px] leading-tight [overflow-wrap:anywhere]">{t.seatStatus[seat.status]}</span>
-      )}
-      {badge && (
-        <span
-          className={`mt-1 rounded-md px-1 py-0.5 text-[10px] font-bold leading-tight text-white [overflow-wrap:anywhere] ${
-            pending?.type === "extension" ? "bg-violet-600" : "bg-rose-600"
-          }`}
-        >
-          {badge}
-        </span>
-      )}
-      <span className="mt-1 text-[10px] font-medium leading-tight opacity-80">{hint}</span>
-      {fare && seat.status !== "empty" && (
-        <span className="text-[10px] font-semibold tabular-nums opacity-80">
-          {t.common.money(fare.amountETB)}
-        </span>
-      )}
+        {dest ? (
+          <span className="text-[11px] font-semibold leading-3.5 tracking-tight text-slate-950 [overflow-wrap:anywhere] @min-[440px]:text-xs">
+            {dest}
+          </span>
+        ) : (
+          <span className="text-[11px] leading-3.5 text-slate-600 [overflow-wrap:anywhere] @min-[440px]:text-xs">
+            {t.seatStatus[seat.status]}
+          </span>
+        )}
+        {badge && (
+          <span
+            className={`self-start rounded-md px-1 py-px text-[11px] font-bold leading-3.5 text-white [overflow-wrap:anywhere] ${
+              pending?.type === "extension" ? "bg-violet-600" : "bg-rose-700"
+            }`}
+          >
+            {badge}
+          </span>
+        )}
+        {fare && seat.status !== "empty" && (
+          <span className="mt-auto text-[11px] font-semibold leading-3.5 tabular-nums @min-[440px]:text-xs">
+            {t.common.money(fare.amountETB)}
+          </span>
+        )}
+      </span>
+      <span
+        className={`min-h-7 w-full rounded-b-[14px] rounded-t-md border-[1.5px] px-px pb-[7px] pt-[5px] text-center text-[11px] font-semibold leading-[13px] [overflow-wrap:anywhere] ${style.edge} ${back} ${dashed}`}
+      >
+        {hint}
+      </span>
     </button>
-  );
-}
-
-function Legend() {
-  const t = useT();
-  const order: SeatStatus[] = ["empty", "pending", "paid_digital", "paid_cash"];
-  return (
-    <ul className="mt-3 flex flex-wrap gap-x-4 gap-y-1 px-1 text-[11px] text-slate-600">
-      {order.map((k) => (
-        <li key={k} className="flex items-center gap-1.5">
-          <span className={`size-2.5 rounded-full ${SEAT_STYLES[k].dot}`} />
-          {t.seatStatus[k]}
-        </li>
-      ))}
-    </ul>
   );
 }

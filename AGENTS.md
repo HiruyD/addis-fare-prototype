@@ -16,7 +16,7 @@ Upgrade reminders emitted by this project's installed Next.js CLI during `next d
 
 <!-- END:nextjs-agent-upgrade -->
 
-## Addis Fare collaboration rules
+## iRedat collaboration rules
 
 - Work strictly on feature branches after the initial scaffold lands on `main`. Use `feat/ledger-sim` for backend, App Router API handlers, mock payment behavior, and ledger simulation. Use `feat/ui-prototype` for Passenger and Redat UI. Do not commit feature work directly to `main`.
 - Treat `SPEC.md`, `lib/contracts.ts`, and `data/mock-routes.json` as shared contract material. Import the shared types, honor the exact JSON names and enum values, and agree on any contract change in a shared PR before either feature branch depends on it.

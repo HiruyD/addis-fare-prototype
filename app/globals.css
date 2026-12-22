@@ -9,6 +9,31 @@
   --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Arial,
     "Noto Sans Ethiopic Variable", "Noto Sans Ethiopic", "Nyala", "Abyssinica SIL",
     "Kefa", sans-serif;
+
+  /* Minibus seen from above (white-over-blue taxi) and its seats. */
+  --color-van-body: var(--color-blue-700);
+  --color-van-body-shade: var(--color-blue-800);
+  --color-van-roof-edge: var(--color-white);
+  --color-van-glass: var(--color-blue-950);
+  --color-van-floor: var(--color-slate-100);
+  --color-van-floor-rib: var(--color-slate-200);
+  --color-van-headlight: var(--color-amber-100);
+  --color-van-taillight: var(--color-rose-600);
+  --color-seat-outline: var(--color-slate-500);
+  --color-seat-open: var(--color-white);
+  --color-seat-open-back: var(--color-slate-300);
+  --color-seat-selected: var(--color-blue-700);
+  --color-seat-selected-back: var(--color-blue-900);
+  --color-seat-taken: var(--color-slate-200);
+  --color-seat-taken-back: var(--color-slate-300);
+  --color-seat-pending: var(--color-amber-50);
+  --color-seat-pending-back: var(--color-amber-400);
+  --color-seat-waiting-back: var(--color-amber-100);
+  --color-seat-digital: var(--color-emerald-50);
+  --color-seat-digital-back: var(--color-emerald-700);
+  --color-seat-cash: var(--color-sky-50);
+  --color-seat-cash-back: var(--color-sky-700);
+  --color-seat-review-back: var(--color-violet-700);
 }
 
 /* Ethiopic script (Amharic, Tigrinya) needs a little more line height. */

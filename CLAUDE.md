@@ -1,6 +1,8 @@
-# CLAUDE.md — Addis Fare UI prototype
+# CLAUDE.md — iRedat UI prototype
 
 Read `AGENTS.md` and `SPEC.md` first. This file covers the **UI** layer only.
+The product is called **iRedat** (አይ! ረዳት); `addis-fare` survives only in the repo
+name and storage keys, which stay so saved data is not lost.
 Backend/API/ledger work belongs on `feat/ledger-sim`.
 
 ## Ground rules
@@ -30,7 +32,8 @@ Backend/API/ledger work belongs on `feat/ledger-sim`.
 ## Seats: 15, one shared layout
 
 `SeatId` is 1–15 (`SEAT_IDS` in `lib/routes.ts`). Both the Passenger seat
-picker and the Redat manifest render `SEAT_TOP_ROW` + `SEAT_BODY_ROWS`:
+picker and the Redat manifest render `<MinibusCabin/>`, which places seats from
+`SEAT_TOP_ROW` + `SEAT_BODY_ROWS`:
 
 ```
 [ Driver ]   [ 1 ] [ 2 ]      ← top row: 3 equal 1fr tracks; Driver→1 gap 16px, 1→2 gap 8px
@@ -39,6 +42,13 @@ picker and the Redat manifest render `SEAT_TOP_ROW` + `SEAT_BODY_ROWS`:
    9   · 10  · 11 ·  _
   12   · 13  · 14 · 15        ← back row of four
 ```
+
+`MinibusCabin` draws the minibus from above, nose up: shell, glass, door beside
+the aisle, plate. It takes `renderSeat(id)`; bodywork is `aria-hidden` and never
+shows status. A seat is a **cushion** (its state) with a **backrest** behind it
+(on the Redat side, the action label). Strong backrest = the Redat can act; pale
+and dashed = waiting on a digital payment. Colours are the `van-*` / `seat-*`
+tokens in `app/globals.css`.
 
 Change the layout only in `SEAT_TOP_ROW` / `SEAT_BODY_ROWS`. The shift store's storage key is
 versioned (`addis-fare:shift:v3`); bump it whenever a stored record's shape changes.
@@ -113,6 +123,9 @@ components/
   HomeModes.tsx         Landing content
   ShiftSummaryBar.tsx   Live digital/cash totals, change due, pending fares
   MockNotice.tsx        "No money moves" disclaimer
+  MinibusCabin.tsx      Minibus from above; fixed seat positions, renderSeat(id)
+  SeatIcon.tsx          Stroke icons used on the seat maps
+  SeatLegend.tsx        Miniature-seat legend for both seat maps
   ui.tsx                PAYMENT_METHOD_IDS, SEAT_STYLES, MockQR (styling only)
   passenger/                  Slide flow: one activity per slide
     PassengerApp.tsx          Orchestrator: step state, per-step gates, pay()
@@ -127,7 +140,7 @@ components/
     TripChangePanel.tsx       Extend trip / get off early (stop names + ETB)
   redat/
     RedatApp.tsx        Header, voice toggle, manifest, undo, recent fares
-    SeatManifest.tsx    15-seat map (SEAT_TOP_ROW + SEAT_BODY_ROWS); tap actions
+    SeatManifest.tsx    15-seat map in MinibusCabin; tap actions
     SoundboxBanner.tsx  Visual "fare landed" banner
     useFareVoice.ts     Web Speech API announcements (am-ET / en-US)
     ChangeDrawer.tsx    Accept/decline cash, walk-in fares, send change (mock)

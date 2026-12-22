@@ -2,6 +2,7 @@
  * Shared presentational constants for Passenger and Redat views.
  * Labels live in lib/i18n.ts; this file only holds styling and drawing.
  */
+import type { SeatIconName } from "@/components/SeatIcon";
 import type { PaymentMethod, SeatStatus } from "@/lib/contracts";
 
 /** Display order of payment methods. Labels: `t.method[id]`. */
@@ -12,15 +13,46 @@ export const PAYMENT_METHOD_IDS: readonly PaymentMethod[] = [
   "cash",
 ];
 
-/** Seat status colours. Labels: `t.seatStatus[status]`. */
-export const SEAT_STYLES: Record<SeatStatus, { className: string; dot: string }> = {
-  empty: { className: "border-slate-200 bg-white text-slate-400", dot: "bg-slate-300" },
-  pending: { className: "border-amber-300 bg-amber-50 text-amber-900", dot: "bg-amber-400" },
-  paid_digital: {
-    className: "border-emerald-300 bg-emerald-50 text-emerald-900",
-    dot: "bg-emerald-500",
+/**
+ * Redat seat colours per status. Cushion shows the state, backrest carries the
+ * action. Tokens live in app/globals.css. Labels: `t.seatStatus[status]`.
+ */
+export const SEAT_STYLES: Record<
+  SeatStatus,
+  { ink: string; edge: string; cushion: string; back: string; backInk: string; icon: SeatIconName | null }
+> = {
+  empty: {
+    ink: "text-slate-800",
+    edge: "border-seat-outline",
+    cushion: "border-seat-outline bg-seat-open",
+    back: "bg-seat-open-back",
+    backInk: "text-slate-800",
+    icon: null,
   },
-  paid_cash: { className: "border-sky-300 bg-sky-50 text-sky-900", dot: "bg-sky-500" },
+  pending: {
+    ink: "text-amber-900",
+    edge: "border-amber-700",
+    cushion: "border-amber-700 bg-seat-pending",
+    back: "bg-seat-pending-back",
+    backInk: "text-amber-950",
+    icon: "clock",
+  },
+  paid_digital: {
+    ink: "text-emerald-900",
+    edge: "border-seat-digital-back",
+    cushion: "border-seat-digital-back bg-seat-digital",
+    back: "bg-seat-digital-back",
+    backInk: "text-white",
+    icon: "phone",
+  },
+  paid_cash: {
+    ink: "text-sky-900",
+    edge: "border-seat-cash-back",
+    cushion: "border-seat-cash-back bg-seat-cash",
+    back: "bg-seat-cash-back",
+    backInk: "text-white",
+    icon: "cash",
+  },
 };
 
 /** Deterministic decorative "QR" for the mock Bank QR method. Not scannable. */

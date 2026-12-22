@@ -163,7 +163,7 @@ export function RedatApp() {
       <SoundboxBanner landed={shift.lastLanded} />
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,560px)_1fr]">
-        <SeatManifest seats={shift.seats} fareBySeat={fareBySeat} onAction={onAction} />
+        <SeatManifest taxiCode={shift.taxiCode} seats={shift.seats} fareBySeat={fareBySeat} onAction={onAction} />
 
         <div className="space-y-4">
           {undo && (
