@@ -2,7 +2,9 @@
  * Afaan Oromoo — core UI strings. DRAFT: needs native-speaker review.
  * Any key left out falls back to English via `withEnglishFallback`.
  */
+import type { SeatId } from "@/lib/contracts";
 import type { PartialDict } from "@/lib/i18n";
+import { seatLabelLatin } from "@/lib/locales/seats";
 
 const num = (n: number) => (n || 0).toLocaleString("en-US");
 
@@ -21,7 +23,7 @@ export const om: PartialDict = {
     mockNotice:
       "Yaalii qofa: kaffaltiin, haftee fi dabarsi hundi fakkeessaa dha. Maallaqni hin socho'u.",
     money: (n: number) => `${num(n)} Birrii`,
-    seat: (n: number) => `Teessoo ${n}`,
+    seat: (id: SeatId) => `Teessoo ${seatLabelLatin(id)}`,
     close: "Cufi",
   },
   method: {
@@ -90,14 +92,14 @@ export const om: PartialDict = {
     available: "Banaa",
     selected: "Filatame",
     occupied: "Qabame",
-    seatAria: (n: number, state: string) => `Teessoo ${n}, ${state}`,
+    seatAria: (id: SeatId, state: string) => `Teessoo ${seatLabelLatin(id)}, ${state}`,
     tapSeats: "Teessoo tokko ykn isaa ol tuqi",
     selectedCount: (n: number, total: string) => `Teessoo ${n} filatame (${total})`,
   },
   pay: {
     title: "Gatii mirkaneessii kaffali",
-    seatsSummary: (n: number, list: number[]) =>
-      `Teessoo ${n}${list.length ? ` (${list.join(", ")})` : ""}`,
+    seatsSummary: (n: number, list: SeatId[]) =>
+      `Teessoo ${n}${list.length ? ` (${list.map(seatLabelLatin).join(", ")})` : ""}`,
     agree: (m: string) => `Taarifa ibsame ${m} nan fudhadha`,
     agreeNote: "Taarifa fakkeenyaa yeroo. Taarifa seeraa miti.",
     methodTitle: "Mala kaffaltii",

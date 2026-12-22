@@ -3,7 +3,9 @@
  * Ethiopic script; rendered with Noto Sans Ethiopic like Amharic.
  * Any key left out falls back to English via `withEnglishFallback`.
  */
+import type { SeatId } from "@/lib/contracts";
 import type { PartialDict } from "@/lib/i18n";
+import { seatLabelEthiopic } from "@/lib/locales/seats";
 import { STOPS_ETHIOPIC } from "@/lib/locales/stops";
 
 const num = (n: number) => (n || 0).toLocaleString("en-US");
@@ -24,7 +26,8 @@ export const ti: PartialDict = {
     language: "ቋንቋ",
     mockNotice: "ፈተነ ጥራይ፦ ኩሎም ክፍሊታት፣ ተረፍታትን ምትሕልላፋትን ናይ ምምሳል እዮም። ገንዘብ ኣይንቀሳቐስን።",
     money: (n: number) => `${num(n)} ብር`,
-    seat: (n: number) => `መንበር ${n}`,
+    seat: (id: SeatId) => `መንበር ${seatLabelEthiopic(id)}`,
+    seatLabel: (id: SeatId) => seatLabelEthiopic(id),
     stop: (name: string) => STOPS_ETHIOPIC[name] ?? name,
     close: "ዕጸው",
   },
@@ -92,14 +95,14 @@ export const ti: PartialDict = {
     available: "ክፉት",
     selected: "ዝተመርጸ",
     occupied: "ዝተታሕዘ",
-    seatAria: (n: number, state: string) => `መንበር ${n}፣ ${state}`,
+    seatAria: (id: SeatId, state: string) => `መንበር ${seatLabelEthiopic(id)}፣ ${state}`,
     tapSeats: "ሓደ ወይ ልዕሊኡ መንበር ጠውቕ",
     selectedCount: (n: number, total: string) => `${n} መንበር ተመሪጹ (${total})`,
   },
   pay: {
     title: "ዋጋ ኣረጋጊጽካ ክፈል",
-    seatsSummary: (n: number, list: number[]) =>
-      `${n} መንበር${list.length ? ` (መንበር ${list.join("፣ ")})` : ""}`,
+    seatsSummary: (n: number, list: SeatId[]) =>
+      `${n} መንበር${list.length ? ` (መንበር ${list.map(seatLabelEthiopic).join("፣ ")})` : ""}`,
     agree: (m: string) => `ብዝተገልጸ ናይ ${m} ታሪፍ እሰማማዕ`,
     agreeNote: "ግዝያዊ ናይ ኣብነት ታሪፍ እዩ፤ ወግዓዊ ታሪፍ ኣይኮነን።",
     methodTitle: "ኣገባብ ክፍሊት",
@@ -171,6 +174,14 @@ export const ti: PartialDict = {
   banner: { landed: "ክፍሊት ኣትዩ" },
   drawer: { title: "ጥረ ገንዘብን መልስን" },
   scroll: { hint: "ተወሳኺ ንምርኣይ ናብ ታሕቲ ኣውርድ" },
+  bonus: {
+    name: "ትርፍ መንበር",
+    reveal: (label: string) => `ትርፍ መንበር ${label} ኣርኢ`,
+    hide: (label: string) => `ትርፍ መንበር ${label} ሕባእ`,
+    hintReveal: "+ ትርፍ መንበር",
+    hintHide: "ጠውቕ · ሕባእ",
+    blocked: (label: string) => `ትርፍ መንበር ${label} ኣብ ጥቕሚ እዩ። ቅድሚ ምሕባእካ ኣጽርዮ ወይ ኣዛዝሞ።`,
+  },
   summary: {
     aria: "ጽማቕ ፈረቓ",
     shift: (code: string) => `ፈረቓ · ${code}`,

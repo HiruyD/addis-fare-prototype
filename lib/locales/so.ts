@@ -2,7 +2,9 @@
  * Soomaali (Somali) — core UI strings. DRAFT: needs native-speaker review.
  * Any key left out falls back to English via `withEnglishFallback`.
  */
+import type { SeatId } from "@/lib/contracts";
 import type { PartialDict } from "@/lib/i18n";
+import { seatLabelLatin } from "@/lib/locales/seats";
 
 const num = (n: number) => (n || 0).toLocaleString("en-US");
 
@@ -21,7 +23,7 @@ export const so: PartialDict = {
     mockNotice:
       "Tijaabo kaliya: lacag-bixinta, haraaga iyo wareejinta oo dhan waa jilitaan. Lacag ma dhaqaaqdo.",
     money: (n: number) => `${num(n)} Birr`,
-    seat: (n: number) => `Kursi ${n}`,
+    seat: (id: SeatId) => `Kursi ${seatLabelLatin(id)}`,
     close: "Xir",
   },
   method: {
@@ -90,14 +92,14 @@ export const so: PartialDict = {
     available: "Bannaan",
     selected: "La doortay",
     occupied: "La qabsaday",
-    seatAria: (n: number, state: string) => `Kursi ${n}, ${state}`,
+    seatAria: (id: SeatId, state: string) => `Kursi ${seatLabelLatin(id)}, ${state}`,
     tapSeats: "Taabo hal kursi ama in ka badan",
     selectedCount: (n: number, total: string) => `${n} kursi ayaa la doortay (${total})`,
   },
   pay: {
     title: "Xaqiiji qiimaha oo bixi",
-    seatsSummary: (n: number, list: number[]) =>
-      `${n} kursi${list.length ? ` (Kursi ${list.join(", ")})` : ""}`,
+    seatsSummary: (n: number, list: SeatId[]) =>
+      `${n} kursi${list.length ? ` (Kursi ${list.map(seatLabelLatin).join(", ")})` : ""}`,
     agree: (m: string) => `Waan aqbalay qiimaha la sheegay ee ${m}`,
     agreeNote: "Qiime tusaale ah oo ku meel gaar ah. Ma aha qiime rasmi ah.",
     methodTitle: "Habka lacag-bixinta",

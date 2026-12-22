@@ -8,7 +8,7 @@ import {
   normalizeTaxiCode,
   parseWholeBirr,
 } from "@/lib/format";
-import { destinationsFor, originsFor } from "@/lib/routes";
+import { compareSeats, destinationsFor, isBonusSeat, originsFor } from "@/lib/routes";
 import { quoteTrip } from "@/lib/tariff";
 import {
   createChangeRecord,
@@ -69,8 +69,13 @@ export function PassengerApp() {
   const routeLocked = shift.seats.some((s) => s.status !== "empty");
 
   // Drop any selected seat that someone else has taken meanwhile.
+  // Free = empty and, for bonus seats, revealed by the Redat. A seat taken or
+  // hidden meanwhile drops out of the selection.
   const freeSeats = new Set(
-    shift.seats.filter((s) => s.status === "empty").map((s) => s.seatId),
+    shift.seats
+      .filter((s) => s.status === "empty")
+      .map((s) => s.seatId)
+      .filter((id) => !isBonusSeat(id) || shift.bonusVisible.includes(id)),
   );
   const seats = selected.filter((s) => freeSeats.has(s));
   const totalETB = (fareETB ?? 0) * seats.length;
@@ -124,17 +129,21 @@ export function PassengerApp() {
 
   function pay() {
     if (fareETB === null) return;
-    const ordered = [...seats].sort((a, b) => a - b);
+    const ordered = [...seats].sort(compareSeats);
     // One FareIntent per seat: SPEC's FareIntent.seatId is a single seat.
-    const intents = ordered.map((seatId) =>
-      createFareIntent({
-        seatId,
-        originStop,
-        destinationStop,
-        amountETB: fareETB,
-        paymentMethod: method,
-      }),
-    );
+    // A seat that was taken or hidden meanwhile is refused (null) and skipped.
+    const intents = ordered
+      .map((seatId) =>
+        createFareIntent({
+          seatId,
+          originStop,
+          destinationStop,
+          amountETB: fareETB,
+          paymentMethod: method,
+        }),
+      )
+      .filter((i) => i !== null);
+    if (intents.length === 0) return;
     setBookingIds(intents.map((i) => i.id));
     setSelected([]);
     setAgreedTotal(null);
@@ -227,6 +236,7 @@ export function PassengerApp() {
           taxiCode={shift.taxiCode}
           fareETB={fareETB}
           seats={shift.seats}
+          bonusVisible={shift.bonusVisible}
           selected={seats}
           onToggle={toggleSeat}
         />,

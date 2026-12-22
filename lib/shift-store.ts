@@ -14,6 +14,7 @@ import { useSyncExternalStore } from "react";
 import { currentDestination } from "@/lib/adjustments";
 import type {
   AdjustmentType,
+  BonusSeatId,
   CashChangeRecord,
   FareAdjustment,
   FareIntent,
@@ -22,7 +23,7 @@ import type {
   SeatId,
   SeatState,
 } from "@/lib/contracts";
-import { ROUTES, SEAT_IDS } from "@/lib/routes";
+import { isBonusSeat, ROUTES, SEAT_IDS } from "@/lib/routes";
 
 /** UI-only metadata about the most recent fare that landed (not a wire type). */
 export interface FareLanded {
@@ -47,11 +48,13 @@ export interface ShiftState {
   passengerOnline: boolean;
   /** Fare IDs paid from the offline balance while offline; settle on reconnect. */
   offlineQueue: string[];
+  /** Bonus seats the Redat has revealed. Hidden bonus seats can't be booked. */
+  bonusVisible: BonusSeatId[];
   seq: number;
 }
 
-// v3: FareIntent.adjustments + stop-based routes. Older snapshots are ignored.
-const STORAGE_KEY = "addis-fare:shift:v3";
+// v4: seats include bonus B1/B2 + bonusVisible. Older snapshots are ignored.
+const STORAGE_KEY = "addis-fare:shift:v4";
 
 function emptySeats(): SeatState[] {
   return SEAT_IDS.map((seatId) => ({ seatId, status: "empty", destinationStop: null }));
@@ -67,6 +70,7 @@ export const INITIAL_STATE: ShiftState = {
   offlineBalanceETB: 150,
   passengerOnline: true,
   offlineQueue: [],
+  bonusVisible: [],
   seq: 1,
 };
 
@@ -84,6 +88,7 @@ function isShiftState(v: unknown): v is ShiftState {
     s.seats.length === SEAT_IDS.length &&
     Array.isArray(s.fares) &&
     Array.isArray(s.changes) &&
+    Array.isArray(s.bonusVisible) &&
     typeof s.seq === "number"
   );
 }
@@ -238,11 +243,17 @@ export interface NewFareInput {
   paymentMethod: PaymentMethod;
 }
 
-/** Creates a `pending` FareIntent and marks the seat `pending`. Returns the intent. */
-export function createFareIntent(input: NewFareInput): FareIntent {
-  let created!: FareIntent;
+/**
+ * Creates a `pending` FareIntent and marks the seat `pending`. Returns the
+ * intent, or `null` if the seat is taken or is a bonus seat that is hidden.
+ */
+export function createFareIntent(input: NewFareInput): FareIntent | null {
+  let created: FareIntent | null = null;
   setState((s) => {
-    created = {
+    const seat = s.seats.find((x) => x.seatId === input.seatId);
+    if (!seat || seat.status !== "empty") return s;
+    if (isBonusSeat(input.seatId) && !s.bonusVisible.includes(input.seatId)) return s;
+    const intent: FareIntent = {
       id: `fare_${String(s.seq).padStart(4, "0")}`,
       taxiCode: s.taxiCode,
       routeId: s.routeId,
@@ -255,10 +266,11 @@ export function createFareIntent(input: NewFareInput): FareIntent {
       createdAt: new Date().toISOString(),
       adjustments: [],
     };
+    created = intent;
     return {
       ...s,
       seq: s.seq + 1,
-      fares: [...s.fares, created],
+      fares: [...s.fares, intent],
       seats: updateSeat(s.seats, {
         seatId: input.seatId,
         status: "pending",
@@ -487,7 +499,11 @@ export function restoreSeat(seat: SeatState) {
   setState((s) => {
     const current = s.seats.find((x) => x.seatId === seat.seatId);
     if (current?.status !== "empty") return s;
-    return { ...s, seats: updateSeat(s.seats, seat) };
+    // A bonus seat hidden in the meantime is revealed again with its rider.
+    const id = seat.seatId;
+    const bonusVisible =
+      isBonusSeat(id) && !s.bonusVisible.includes(id) ? [...s.bonusVisible, id] : s.bonusVisible;
+    return { ...s, seats: updateSeat(s.seats, seat), bonusVisible };
   });
 }
 
@@ -502,6 +518,40 @@ export function adjustOfflineBalance(deltaETB: number) {
     ...s,
     offlineBalanceETB: Math.max(0, s.offlineBalanceETB + deltaETB),
   }));
+}
+
+// ---------------------------------------------------------------------------
+// Bonus seats (B1 / B2)
+// ---------------------------------------------------------------------------
+
+/**
+ * A bonus seat is "in use" while anyone is on or booking it (seat not empty,
+ * including offline-queued fares) or a trip change on it awaits the Redat.
+ * Such a seat must stay visible.
+ */
+export function bonusSeatInUse(s: ShiftState, id: BonusSeatId): boolean {
+  const seat = s.seats.find((x) => x.seatId === id);
+  if (seat && seat.status !== "empty") return true;
+  return s.fares.some(
+    (f) =>
+      f.seatId === id &&
+      (f.status === "pending" || f.adjustments.some((a) => a.status === "pending_redat")),
+  );
+}
+
+export function revealBonusSeat(id: BonusSeatId) {
+  setState((s) => (s.bonusVisible.includes(id) ? s : { ...s, bonusVisible: [...s.bonusVisible, id] }));
+}
+
+/** Hides a bonus seat. Returns `false` (and changes nothing) if it's in use. */
+export function hideBonusSeat(id: BonusSeatId): boolean {
+  let ok = false;
+  setState((s) => {
+    if (!s.bonusVisible.includes(id) || bonusSeatInUse(s, id)) return s;
+    ok = true;
+    return { ...s, bonusVisible: s.bonusVisible.filter((x) => x !== id) };
+  });
+  return ok;
 }
 
 export function resetShift() {

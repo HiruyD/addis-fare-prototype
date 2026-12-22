@@ -2,6 +2,7 @@
 
 import { MockQR, PAYMENT_METHOD_IDS } from "@/components/ui";
 import type { PaymentMethod, PayoutMethod, SeatId } from "@/lib/contracts";
+import { compareSeats } from "@/lib/routes";
 import { isValidMockPhone, parseWholeBirr } from "@/lib/format";
 import { useT } from "@/lib/useI18n";
 import { OfflineBalanceIndicator } from "./OfflineBalanceIndicator";
@@ -50,7 +51,7 @@ export function PayStep({
   onSimulateFailure: (v: boolean) => void;
 }) {
   const t = useT();
-  const sorted = [...seats].sort((a, b) => a - b);
+  const sorted = [...seats].sort(compareSeats);
   return (
     <div className="space-y-3">
       <Panel>

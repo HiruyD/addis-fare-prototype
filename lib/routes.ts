@@ -5,7 +5,7 @@
  * lib/tariff.ts. There are no reverse trips.
  */
 import routesJson from "@/data/mock-routes.json";
-import type { SeatId } from "@/lib/contracts";
+import type { BaseSeatId, BonusSeatId, SeatId } from "@/lib/contracts";
 
 export interface MockRoute {
   routeId: string;
@@ -14,9 +14,26 @@ export interface MockRoute {
 
 export const ROUTES: readonly MockRoute[] = routesJson as MockRoute[];
 
-export const SEAT_IDS: readonly SeatId[] = [
+export const BASE_SEAT_IDS: readonly BaseSeatId[] = [
   1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15,
 ];
+export const BONUS_SEAT_IDS: readonly BonusSeatId[] = ["B1", "B2"];
+/** Every seat the store tracks, in display order (1–15, then B1, B2). */
+export const SEAT_IDS: readonly SeatId[] = [...BASE_SEAT_IDS, ...BONUS_SEAT_IDS];
+
+export function isBonusSeat(id: SeatId): id is BonusSeatId {
+  return id === "B1" || id === "B2";
+}
+
+/** Sort comparator for seat IDs: 1–15 numerically, then B1, B2. */
+export function compareSeats(a: SeatId, b: SeatId): number {
+  return SEAT_IDS.indexOf(a) - SEAT_IDS.indexOf(b);
+}
+
+/** Parses a seat ID back from a string (e.g. a <select> value). */
+export function parseSeatId(raw: string): SeatId | null {
+  return SEAT_IDS.find((id) => String(id) === raw) ?? null;
+}
 
 /**
  * Physical 15-seat minibus layout (SPEC.md), shared by the Passenger seat
@@ -39,6 +56,17 @@ export const SEAT_BODY_ROWS: readonly (readonly (SeatId | null)[])[] = [
   [6, 7, 8, null],
   [9, 10, 11, null],
   [12, 13, 14, 15],
+];
+
+/**
+ * Bonus seats sit in the aisle strip (column 4 of the body grid), drawn over
+ * the aisle only when the Redat has revealed them. `row` is the body row index.
+ *   B1: behind seat 2, beside seat 5, facing BACKWARD (rotated 180°).
+ *   B2: in front of seat 15, beside seat 11, facing forward.
+ */
+export const BONUS_SEAT_SLOTS: readonly { id: BonusSeatId; row: number; facing: "forward" | "backward" }[] = [
+  { id: "B1", row: 0, facing: "backward" },
+  { id: "B2", row: 2, facing: "forward" },
 ];
 
 export function getRoute(routeId: string): MockRoute | undefined {
