@@ -53,32 +53,52 @@ export function calculateMinibusFareETB(distanceKm: number): TariffQuote {
 
 /**
  * Illustrative road-distance estimates for the prototype, NOT surveyed values.
+ * Corridors are kept within the quoted brackets (≤ 10 km) except for one
+ * deliberate gap demo, so short hops, extensions and early drop-offs price
+ * cleanly at 10 / 20 / 35 ETB.
  * Every stop in data/mock-routes.json must appear here, in route order, with
  * strictly increasing km (checked by `verifyRouteDistances`).
  */
 const ROUTE_STOP_KM: Record<string, Record<string, number>> = {
-  "bole-medhanialem-megenagna": {
-    "Bole Medhanialem": 0,
-    "Edna Mall": 1.0,
-    Atlas: 2.2,
-    Urael: 3.6,
-    Hayahulet: 5.4,
-    Megenagna: 7.6,
+  // East–West core
+  "tor-hailoch-megenagna": {
+    "Tor Hailoch": 0,
+    Mexico: 2.4,
+    "Meskel Square": 4.1,
+    Kazanchis: 5.6,
+    Megenagna: 9.4,
   },
-  "bole-medhanialem-mexico": {
-    "Bole Medhanialem": 0,
-    "Edna Mall": 1.0,
-    Atlas: 2.2,
-    Urael: 3.6,
-    Stadium: 5.9,
-    Mexico: 7.4,
+  // Bole / airport strip
+  "bole-michael-mexico": {
+    "Bole Michael": 0,
+    "Bole (Medhanealem)": 1.2,
+    "Edna Mall": 1.9,
+    Atlas: 3.0,
+    Urael: 4.3,
+    "Meskel Square": 6.4,
+    Stadium: 7.2,
+    Mexico: 8.6,
   },
-  "piassa-mexico-saris": {
+  // North–south market / industrial
+  "merkato-kality": {
+    Merkato: 0,
+    Mexico: 2.6,
+    Gotera: 5.4,
+    Kera: 6.6,
+    Saris: 9.0,
+    // Merkato → Kality (12.6) is the ONE trip in the unquoted 10.1–15.0 km
+    // gap, on purpose, so the "rate needed" checkout block can be demoed.
+    // Every other trip on every corridor gets a provisional quote.
+    Kality: 12.6,
+  },
+  // Historic & eastern hub
+  "piassa-ayat": {
     Piassa: 0,
-    Mexico: 3.0,
-    // Piassa → Saris falls in the unquoted 10.1–15.0 km gap on purpose, so
-    // the "rate needed" checkout block is exercised in the prototype.
-    Saris: 12.4,
+    "Arat Kilo": 1.8,
+    Ambassador: 3.1,
+    Megenagna: 6.0,
+    CMC: 8.1,
+    Ayat: 9.8,
   },
 };
 

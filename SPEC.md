@@ -11,7 +11,7 @@ The minibus crew member who collects fares and manages seats is the **Redat (ረ
 - JSON keys use the exact camelCase spelling below. Each listed field is required; do not omit it.
 - IDs (`id`, `fareIntentId`, `taxiCode`, `routeId`) and stop names are strings. Treat IDs as opaque; match route IDs and stop names to `data/mock-routes.json` exactly.
 - ETB fields are JSON numbers representing **whole birr** (integers); no currency symbols, decimal strings, or floating point amounts. All ETB fields are nonnegative except `amountDeltaETB`, which is signed. `amountETB` and `fareAmountETB` must be positive; `cashReceivedETB >= fareAmountETB`; `changeDueETB = cashReceivedETB - fareAmountETB`.
-- Stops are identified by their **stop name** exactly as in `data/mock-routes.json` (e.g. `"Edna Mall"`). `originStop`, `destinationStop`, `fromStopId` and `toStopId` all hold stop names.
+- Stops are identified by their **stop name** exactly as in `data/mock-routes.json` (e.g. `"Edna Mall"`, `"Bole (Medhanealem)"`). `originStop`, `destinationStop`, `fromStopId` and `toStopId` all hold stop names.
 - **Distances are internal.** Kilometres are never part of a wire record and are never shown in the UI; see *Routes and provisional tariff* below.
 - `seatId` is either a JSON integer from **1 through 15** (the fixed seats) or the JSON string **`"B1"`** or **`"B2"`** (optional bonus seats, see *Bonus seats* below). Fixed layout: driver + seats 1–2 in the front row; rows of three (3–5, 6–8, 9–11); a back row of four (12–15). The Passenger seat picker and the Redat (ረዳት) manifest render these same IDs in that layout.
 - `createdAt` is a UTC ISO 8601 timestamp string, e.g. `"2026-12-21T12:00:00.000Z"`.
@@ -103,9 +103,12 @@ The fixture [`data/mock-routes.json`](data/mock-routes.json) lists routes as `ro
 
 | `routeId` | `stops` (in order) |
 | --- | --- |
-| `bole-medhanialem-megenagna` | Bole Medhanialem · Edna Mall · Atlas · Urael · Hayahulet · Megenagna |
-| `bole-medhanialem-mexico` | Bole Medhanialem · Edna Mall · Atlas · Urael · Stadium · Mexico |
-| `piassa-mexico-saris` | Piassa · Mexico · Saris |
+| `tor-hailoch-megenagna` | Tor Hailoch · Mexico · Meskel Square · Kazanchis · Megenagna (east–west core) |
+| `bole-michael-mexico` | Bole Michael · Bole (Medhanealem) · Edna Mall · Atlas · Urael · Meskel Square · Stadium · Mexico (Bole / airport strip) |
+| `merkato-kality` | Merkato · Mexico · Gotera · Kera · Saris · Kality (north–south market / industrial) |
+| `piassa-ayat` | Piassa · Arat Kilo · Ambassador · Megenagna · CMC · Ayat (historic & eastern hub) |
+
+Some stops appear on more than one corridor (Mexico, Meskel Square, Megenagna); a trip is always priced along the corridor it is booked on. "Arat Kilo" is a place name, not a distance.
 
 Fares come from [`lib/tariff.ts`](lib/tariff.ts) (`quoteTrip(routeId, originStop, destinationStop)`). It resolves the stop pair to an **internal, illustrative** distance (not surveyed) and verifies it against the **provisional** brackets below. These are illustrative prototype tariffs pending a live tariff service, not official fares. Kilometres stay inside `lib/tariff.ts`: they are not in the fixture, not in any wire record, and never shown to passengers or the Redat.
 
@@ -119,7 +122,7 @@ Fares come from [`lib/tariff.ts`](lib/tariff.ts) (`quoteTrip(routeId, originStop
 | 17.6–20 km | 55 |
 | > 20 km | out of range (blocked) |
 
-The prototype data deliberately puts Piassa → Saris in the unquoted gap so the block is visible.
+The prototype data puts exactly **one** trip in the unquoted gap, **Merkato → Kality**, so the blocked-checkout notice can be demoed. Every other forward trip on every corridor gets a provisional quote (10, 20 or 35 ETB), so short hops, extensions and early drop-offs all price cleanly.
 
 ## Example JSON
 
@@ -128,9 +131,9 @@ The prototype data deliberately puts Piassa → Saris in the unquoted gap so the
   "fareIntent": {
     "id": "fare_demo_001",
     "taxiCode": "ADD-1042",
-    "routeId": "bole-medhanialem-megenagna",
-    "originStop": "Bole Medhanialem",
-    "destinationStop": "Megenagna",
+    "routeId": "bole-michael-mexico",
+    "originStop": "Bole Michael",
+    "destinationStop": "Mexico",
     "amountETB": 35,
     "seatId": 4,
     "paymentMethod": "cash",
@@ -140,8 +143,8 @@ The prototype data deliberately puts Piassa → Saris in the unquoted gap so the
       {
         "id": "adj_demo_001",
         "type": "early_dropoff_refund",
-        "fromStopId": "Megenagna",
-        "toStopId": "Urael",
+        "fromStopId": "Mexico",
+        "toStopId": "Atlas",
         "amountDeltaETB": -15,
         "method": "cash",
         "status": "pending_redat",
@@ -162,7 +165,7 @@ The prototype data deliberately puts Piassa → Saris in the unquoted gap so the
   "seatState": {
     "seatId": 4,
     "status": "paid_cash",
-    "destinationStop": "Urael"
+    "destinationStop": "Atlas"
   }
 }
 ```

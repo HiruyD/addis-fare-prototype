@@ -6,7 +6,7 @@
 import type { SeatId } from "@/lib/contracts";
 import type { PartialDict } from "@/lib/i18n";
 import { seatLabelEthiopic } from "@/lib/locales/seats";
-import { STOPS_ETHIOPIC } from "@/lib/locales/stops";
+import { STOPS_TIGRINYA } from "@/lib/locales/stops";
 
 const num = (n: number) => (n || 0).toLocaleString("en-US");
 
@@ -28,7 +28,7 @@ export const ti: PartialDict = {
     money: (n: number) => `${num(n)} ብር`,
     seat: (id: SeatId) => `መንበር ${seatLabelEthiopic(id)}`,
     seatLabel: (id: SeatId) => seatLabelEthiopic(id),
-    stop: (name: string) => STOPS_ETHIOPIC[name] ?? name,
+    stop: (name: string) => STOPS_TIGRINYA[name] ?? name,
     close: "ዕጸው",
   },
   method: {

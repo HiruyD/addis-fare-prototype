@@ -19,6 +19,12 @@ Backend/API/ledger work belongs on `feat/ledger-sim`.
   stop km → provisional brackets). `quoteTrip()` returns no distance; the UI
   only shows stop names and ETB. `needs_api_rate` (the unquoted 10.1–15.0 km
   gap) must block checkout / trip changes with `t.route.needsApiRateNotice`.
+- **Corridors:** four Addis corridors (`tor-hailoch-megenagna`,
+  `bole-michael-mexico`, `merkato-kality`, `piassa-ayat`). Internal km keep
+  every trip in the 10/20/35 ETB brackets except one deliberate gap demo,
+  **Merkato → Kality**. Adding a stop means: fixture + `ROUTE_STOP_KM` +
+  `STOPS_ETHIOPIC` (and a `STOPS_TIGRINYA` override if the spelling differs).
+  "Arat Kilo" is a place name, not a distance.
 - **Everything is mock.** No payment SDKs, keys, real phone numbers or network
   calls to providers. "paid" / "sent" are simulated; always show `MockNotice`
   near payment or transfer outcomes.
@@ -71,7 +77,7 @@ draws them over the aisle. Labels: `t.common.seatLabel(id)` gives B1/B2, or
 - Dashed amber look; otherwise they behave exactly like seats 1–15.
 
 Change the layout only in `SEAT_TOP_ROW` / `SEAT_BODY_ROWS` / `BONUS_SEAT_SLOTS`.
-The shift store's storage key is versioned (`addis-fare:shift:v4`); bump it
+The shift store's storage key is versioned (`addis-fare:shift:v5`); bump it
 whenever a stored record's shape changes.
 
 ## i18n: six languages

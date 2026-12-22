@@ -53,8 +53,8 @@ export interface ShiftState {
   seq: number;
 }
 
-// v4: seats include bonus B1/B2 + bonusVisible. Older snapshots are ignored.
-const STORAGE_KEY = "addis-fare:shift:v4";
+// v5: realistic Addis corridors (new routeIds / stop names). Older snapshots are ignored.
+const STORAGE_KEY = "addis-fare:shift:v5";
 
 function emptySeats(): SeatState[] {
   return SEAT_IDS.map((seatId) => ({ seatId, status: "empty", destinationStop: null }));
